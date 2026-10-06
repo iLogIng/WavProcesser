@@ -9,6 +9,7 @@
 #include "wav/SampleCodec.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -220,38 +221,112 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         return f > 0.0 ? 1.0 - std::exp(-2.0 * synth_detail::kPi * f / rate) : 0.0;
     };
 
-    struct Player {
-        const Track*                        track = nullptr;
-        std::vector<synth_detail::Segment>  segs;
-        std::vector<std::vector<float>>     bands;   // 逐音区的带限波表
-        std::size_t                         index = 0;
-        double                              phase = 0.0;
-        synth_detail::Biquad                hp, lp;      // 二阶高通/低通
-        double                              hpCut = 0.0, lpCut = 0.0;
+    // 事件化复音：一条 Track 是一组可重叠的 NoteEvent；每帧维护"活动音符池"
+    struct EventSeg {
+        uint64_t   start = 0, end = 0;
+        double     step = 0.0;                 // 每采样周期数
+        bool       silent = true;
+        double     gain = 1.0;
+        int        band = 0;                   // 八度，用于选带限波表
+        int        timbreId = 0;               // 事件音色在音色库中的索引
+        double     pan = 0.5, width = 1.0;
+        bool       useHp = false, useLp = false;
+        synth_detail::Biquad hp, lp;           // 系数模板（状态为 0）
+        AdsrConfig env;
+    };
+    struct Active {
+        const EventSeg*      seg = nullptr;
+        double               phase = 0.0;
+        synth_detail::Biquad hp, lp;           // 每活动音符独立状态
+    };
+    struct Voice {
+        const Track*                                    track = nullptr;
+        std::vector<EventSeg>                           segs;   // 按起点升序
+        std::size_t                                     next = 0;
+        std::vector<Active>                             active;
+        std::vector<std::array<std::vector<float>, 10>> banks;  // 每个音色的 10 张带限表
     };
 
-    std::vector<Player> players;
+    const auto timbreEq = [](const Timbre& a, const Timbre& b) {
+        if (a.wave != b.wave || a.partials != b.partials || a.custom.size() != b.custom.size()) return false;
+        for (std::size_t i = 0; i < a.custom.size(); ++i) {
+            if (a.custom[i].ratio != b.custom[i].ratio || a.custom[i].amp != b.custom[i].amp) return false;
+        }
+        return true;
+    };
+
+    std::vector<Voice> voices;
+    voices.reserve(song.tracks.size());
     uint64_t maxFrames = 0;
+
     for (std::size_t ti = 0; ti < song.tracks.size(); ++ti) {
         const Track& t = song.tracks[ti];
-        Player p;
-        p.track = &t;
-        uint64_t frames = 0;
-        p.segs = synth_detail::buildSegments(t.notes, rate, cfg, t.envelope,
-                                             t.offset, cfg.humanize,
-                                             static_cast<uint32_t>(ti), frames);
-        // 逐八度带限波表：谐波上限取 0.45·rate / 该八度最高音
-        const Timbre tb = t.timbre ? *t.timbre : cfg.timbre;
-        p.bands.resize(10);
-        for (int b = 0; b < 10; ++b) {
-            const double fHigh = 440.0 * std::pow(2.0, (12.0 * b + 11.0 - 69.0) / 12.0);
-            const int cap = std::max(1, static_cast<int>(std::floor(0.45 * rate / fHigh)));
-            p.bands[b] = synth_timbre::buildWavetableCapped(tb, cap);
+
+        std::vector<NoteEvent> events = t.events.empty()
+            ? synth_event::eventsFromNotes(t.notes)
+            : t.events;
+        events = synth_event::sortedByStart(std::move(events));
+
+        Voice vp;
+        vp.track = &t;
+
+        // 该轨用到的音色集合（轨默认 + 逐事件覆盖）
+        const Timbre dflt = t.timbre ? *t.timbre : cfg.timbre;
+        std::vector<Timbre> timbres{dflt};
+        const auto timbreIdOf = [&](const std::optional<Timbre>& ot) -> int {
+            if (!ot) return 0;
+            for (std::size_t i = 0; i < timbres.size(); ++i)
+                if (timbreEq(timbres[i], *ot)) return static_cast<int>(i);
+            timbres.push_back(*ot);
+            return static_cast<int>(timbres.size()) - 1;
+        };
+
+        uint32_t idx = 0;
+        for (const auto& e : events) {
+            const double dur = e.duration;
+            if (!(dur > 0.0)) continue;   // 零/负时长跳过，且不计入抖动序号
+
+            double jitter = 0.0;
+            if (cfg.humanize > 0.0) {
+                const double r = static_cast<double>(synth_detail::hash32(
+                    static_cast<uint32_t>(ti) * 2654435761u + idx * 40503u) & 0xFFFFu) / 65535.0;
+                jitter = std::min(cfg.humanize * r, dur * 0.9);
+            }
+            ++idx;
+
+            EventSeg s;
+            s.start = static_cast<uint64_t>(std::llround((e.start + t.offset + jitter) * rate));
+            s.end   = static_cast<uint64_t>(std::llround((e.start + dur + t.offset) * rate));
+            if (s.end < s.start) s.end = s.start;
+
+            const double f0 = note_frequency_fast(e.note);
+            s.silent   = (e.note == Note::Rest) || !(f0 > 0.0);
+            s.step     = f0 / rate;
+            s.gain     = e.gain;
+            s.band     = s.silent ? 0 : std::min(9, static_cast<int>(e.note) / 12);
+            s.timbreId = timbreIdOf(e.timbre);
+            s.pan      = e.pan ? *e.pan : t.pan;
+            s.width    = t.width;
+            if (t.highpass > 0.0) { s.hp = synth_detail::designHighpass(t.highpass, t.highpassQ, rate); s.useHp = true; }
+            if (t.lowpass  > 0.0) { s.lp = synth_detail::designLowpass(t.lowpass, t.lowpassQ, rate);   s.useLp = true; }
+            const std::optional<AdsrConfig> ov = e.envelope ? e.envelope : t.envelope;
+            s.env = effectiveEnvelope(cfg, ov, dur);
+
+            maxFrames = std::max(maxFrames, s.end);
+            vp.segs.push_back(s);
         }
-        if (t.lowpass > 0.0)  { p.lp = synth_detail::designLowpass(t.lowpass, t.lowpassQ, rate);   p.lpCut = t.lowpass; }
-        if (t.highpass > 0.0) { p.hp = synth_detail::designHighpass(t.highpass, t.highpassQ, rate); p.hpCut = t.highpass; }
-        maxFrames = std::max(maxFrames, frames);
-        players.push_back(std::move(p));
+
+        // 逐音色、逐八度生成带限波表
+        vp.banks.resize(timbres.size());
+        for (std::size_t i = 0; i < timbres.size(); ++i) {
+            for (int b = 0; b < 10; ++b) {
+                const double fHigh = 440.0 * std::pow(2.0, (12.0 * b + 11.0 - 69.0) / 12.0);
+                const int cap = std::max(1, static_cast<int>(std::floor(0.45 * rate / fHigh)));
+                vp.banks[i][b] = synth_timbre::buildWavetableCapped(timbres[i], cap);
+            }
+        }
+
+        voices.push_back(std::move(vp));
     }
 
     out.reserve(out.byteSize() + static_cast<std::size_t>(maxFrames) * out.frameSize());
@@ -289,58 +364,64 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
 
     for (uint64_t f = 0; f < maxFrames; ++f) {
         std::fill(mix.begin(), mix.end(), 0.0);
-        int active = 0;
+        int activeCount = 0;
 
-        for (auto& p : players) {
-            const auto& segs = p.segs;
-            while (p.index < segs.size() && segs[p.index].end <= f) ++p.index;
-            if (p.index >= segs.size()) continue;
-
-            const auto& seg = segs[p.index];
-            if (f < seg.start) continue;
-
-            double v = 0.0;
-            if (!seg.silent) {
-                ++active;
-                const double dur    = static_cast<double>(seg.end - seg.start) / rate;
-                const double localT = static_cast<double>(f - seg.start) / rate;
-                v = synth_timbre::wavetableRead(p.bands[seg.band], p.phase)
-                    * envelopeAt(localT, dur, seg.env) * cfg.amplitude * seg.noteGain;
-                p.phase += seg.step;
-                p.phase -= std::floor(p.phase);
+        for (auto& vp : voices) {
+            // 激活到达起点的事件（每事件独立相位/滤波状态）
+            while (vp.next < vp.segs.size() && vp.segs[vp.next].start <= f) {
+                const EventSeg& s = vp.segs[vp.next];
+                vp.active.push_back(Active{&s, 0.0, s.hp, s.lp});
+                ++vp.next;
             }
+            // 释放已结束的事件
+            for (auto it = vp.active.begin(); it != vp.active.end();) {
+                if (f >= it->seg->end) it = vp.active.erase(it);
+                else ++it;
+            }
+            for (auto& an : vp.active) {
+                const EventSeg& s = *an.seg;
+                if (s.silent) continue;
+                ++activeCount;
 
-            // 逐轨二阶滤波（先高通去浑浊，再低通定亮度）
-            if (p.hpCut > 0.0) v = p.hp.process(v);
-            if (p.lpCut > 0.0) v = p.lp.process(v);
+                const double dur    = static_cast<double>(s.end - s.start) / rate;
+                const double localT = static_cast<double>(f - s.start) / rate;
+                double v = synth_timbre::wavetableRead(vp.banks[s.timbreId][s.band], an.phase)
+                    * envelopeAt(localT, dur, s.env) * cfg.amplitude * s.gain;
+                an.phase += s.step;
+                an.phase -= std::floor(an.phase);
 
-            const auto& channels = p.track->channels;
-            const auto& gains    = p.track->gains;
-            if (channels.empty()) {
-                if (chans == 1) {
-                    mix[0] += v;
+                // 逐轨二阶滤波（逐事件状态；系数相同，LTI 等价）
+                if (s.useHp) v = an.hp.process(v);
+                if (s.useLp) v = an.lp.process(v);
+
+                const auto& channels = vp.track->channels;
+                const auto& gains    = vp.track->gains;
+                if (channels.empty()) {
+                    if (chans == 1) {
+                        mix[0] += v;
+                    } else {
+                        const double ang = s.pan * (synth_detail::kPi * 0.5);
+                        const double l0 = std::cos(ang), r0 = std::sin(ang);
+                        const double mid = 0.5 * (l0 + r0), side = 0.5 * (l0 - r0);
+                        const double l = mid + s.width * side;
+                        const double r = mid - s.width * side;
+                        mix[0] += v * l;
+                        mix[1] += v * r;
+                        for (std::size_t c = 2; c < chans; ++c) mix[c] += v * 0.5 * (l + r);
+                    }
                 } else {
-                    const double ang = p.track->pan * (synth_detail::kPi * 0.5);
-                    const double l0 = std::cos(ang), r0 = std::sin(ang);
-                    const double mid = 0.5 * (l0 + r0), side = 0.5 * (l0 - r0);
-                    const double l = mid + p.track->width * side;
-                    const double r = mid - p.track->width * side;
-                    mix[0] += v * l;
-                    mix[1] += v * r;
-                    for (std::size_t c = 2; c < chans; ++c) mix[c] += v * 0.5 * (l + r);
-                }
-            } else {
-                for (std::size_t k = 0; k < channels.size(); ++k) {
-                    const std::size_t c = channels[k];
-                    if (c >= chans) continue;
-                    const double g = (k < gains.size()) ? gains[k] : 1.0;
-                    mix[c] += v * g;
+                    for (std::size_t k = 0; k < channels.size(); ++k) {
+                        const std::size_t c = channels[k];
+                        if (c >= chans) continue;
+                        const double g = (k < gains.size()) ? gains[k] : 1.0;
+                        mix[c] += v * g;
+                    }
                 }
             }
         }
 
         if (cfg.autoGain) {
-            const double target = 1.0 / std::sqrt(static_cast<double>(std::max(1, active)));
+            const double target = 1.0 / std::sqrt(static_cast<double>(std::max(1, activeCount)));
             agState += agCoeff * (target - agState);
             for (auto& m : mix) m *= agState;
         }
