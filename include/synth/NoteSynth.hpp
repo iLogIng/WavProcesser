@@ -85,10 +85,12 @@ inline double envelopeAt(double t, double duration, const AdsrConfig& cfg) {
     const double sustain = std::clamp(cfg.sustain, 0.0, 1.0);
     const double release = std::max(0.0, cfg.release);
 
-    // 各段需适配音符长度，避免互相重叠
-    const double a = std::min(attack, duration);
-    const double d = std::min(decay, duration - a);
-    const double r = std::min(release, duration - a - d);
+    // 优先保留 release，再在剩余时长里安排 attack/decay，
+    // 这样即使 A+D 超过时长，结尾也一定淡出到 0（避免爆音）。
+    const double r = std::min(release, duration);
+    const double remaining = duration - r;
+    const double a = std::min(attack, remaining);
+    const double d = std::min(decay, remaining - a);
 
     if (t < a) {
         return a > 0.0 ? t / a : 1.0;
