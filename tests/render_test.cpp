@@ -35,10 +35,13 @@ int main() {
         t.gains    = {1.0f, 0.5f};
         song.tracks = {t};
 
-        AudioDataBuffer buf(SampleType::S16, 2, cfg.sampleRate);
-        renderSong(song, buf, cfg);
+        SynthConfig linear = cfg;
+        linear.softClip = false;   // 验证线性增益关系
 
-        check(buf.frames() == static_cast<std::size_t>(0.5 * cfg.sampleRate), "A frame count");
+        AudioDataBuffer buf(SampleType::S16, 2, cfg.sampleRate);
+        renderSong(song, buf, linear);
+
+        check(buf.frames() == static_cast<std::size_t>(0.5 * cfg.sampleRate), "fan-out frame count");
 
         double maxdiff = 0.0;
         for (std::size_t f = 0; f < buf.frames(); ++f) {

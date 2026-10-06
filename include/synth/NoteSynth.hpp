@@ -26,6 +26,7 @@ struct SynthConfig {
     AdsrConfig envelope;
     bool       releaseProportional = false;   // release 随音符时长缩放
     double     releaseRatio        = 0.2;
+    bool       softClip            = true;    // 混音后软限幅，缓解削波
 
     AdsrConfig envelopeFor(double duration) const {
         AdsrConfig e = envelope;
@@ -38,6 +39,11 @@ struct SynthConfig {
 
 namespace synth_detail {
 inline constexpr double kPi = 3.14159265358979323846;
+
+// 平滑限幅：小信号近似线性，大信号渐近于 ±1
+inline double softClip(double x) {
+    return std::tanh(x);
+}
 
 // 单条轨道展开后的时间片段
 struct Segment {
@@ -184,7 +190,9 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         }
 
         for (std::size_t c = 0; c < chans; ++c) {
-            const double v = std::clamp(mix[c], -1.0, 1.0);
+            const double v = cfg.softClip
+                ? synth_detail::softClip(mix[c])
+                : std::clamp(mix[c], -1.0, 1.0);
             sample_codec::encode(out.sampleType(), v, frame.data() + c * sampleSize);
         }
         out.append_frame(frame.data());
