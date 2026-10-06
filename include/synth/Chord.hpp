@@ -19,47 +19,36 @@ struct Step {
     Step(std::initializer_list<ExNote> ns) : notes(ns) {}
 };
 
-// 把"单音/和弦"序列展开为多声部 Song：
-//   声部数 = 各步成员数的最大值；
-//   每步时长 = 该步成员时长的最大值；
-//   第 v 声部按成员自身时长发声，剩余时间补 Rest，缺成员则整步为 Rest。
+// 把"单音/和弦"序列展开为**一条事件化复音轨**：
+//   每步时长 = 该步成员时长的最大值（步长）；
+//   步内每个成员在同一起点发声，按各自时长（不拉长）；Rest 成员不产生事件。
+inline Track trackFromSteps(const std::vector<Step>& steps, float gain = 1.0f) {
+    Track track;
+    double cursor = 0.0;
+    for (const auto& s : steps) {
+        double stepSeconds = 0.0;
+        for (const auto& n : s.notes) stepSeconds = std::max(stepSeconds, std::max(0.0, n.seconds));
+
+        for (const auto& n : s.notes) {
+            const double d = std::max(0.0, n.seconds);
+            if (n.note == Note::Rest || d <= 0.0) continue;
+            NoteEvent e;
+            e.note     = n.note;
+            e.start    = cursor;
+            e.duration = d;
+            e.gain     = n.gain * gain;
+            track.events.push_back(e);
+        }
+        cursor += stepSeconds;
+    }
+    return track;
+}
+
 inline Song songFromSteps(const std::vector<Step>& steps,
                           uint16_t channels = 2,
                           float gain = 1.0f) {
-    std::size_t voices = 0;
-    for (const auto& s : steps) voices = std::max(voices, s.notes.size());
-
+    (void)channels;   // 单条事件轨已可复音，通道用默认声像/输出通道
     Song song;
-    song.tracks.reserve(voices);
-
-    for (std::size_t v = 0; v < voices; ++v) {
-        Track track;
-        for (const auto& s : steps) {
-            double stepSeconds = 0.0;
-            for (const auto& n : s.notes) {
-                stepSeconds = std::max(stepSeconds, std::max(0.0, n.seconds));
-            }
-
-            if (v < s.notes.size()) {
-                ExNote note = s.notes[v];
-                note.seconds = std::max(0.0, note.seconds);
-                const double sounding = note.seconds;
-                track.notes.push_back(note);
-                if (stepSeconds > sounding) {
-                    track.notes.push_back(ExNote{Note::Rest, stepSeconds - sounding, 1.0f});
-                }
-            } else if (stepSeconds > 0.0) {
-                track.notes.push_back(ExNote{Note::Rest, stepSeconds, 1.0f});
-            }
-        }
-
-        if (track.notes.empty()) continue;
-
-        for (uint16_t c = 0; c < channels; ++c) {
-            track.channels.push_back(c);
-            track.gains.push_back(gain);
-        }
-        song.tracks.push_back(std::move(track));
-    }
+    song.tracks.push_back(trackFromSteps(steps, gain));
     return song;
 }
