@@ -3,4 +3,4 @@ local/
 .cache/
 compile_commands.json
 main
-*.wav
+/output.wav

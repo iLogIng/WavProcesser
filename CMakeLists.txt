@@ -52,3 +52,9 @@ add_test(NAME render COMMAND render_test)
 add_executable(roundtrip_test tests/roundtrip_test.cpp)
 target_link_libraries(roundtrip_test PRIVATE wavcore)
 add_test(NAME roundtrip COMMAND roundtrip_test)
+
+add_executable(wav_parser_test tests/wav_parser_test.cpp)
+target_link_libraries(wav_parser_test PRIVATE wavcore)
+target_compile_definitions(wav_parser_test PRIVATE
+    WAV_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+add_test(NAME wav_parser COMMAND wav_parser_test)
