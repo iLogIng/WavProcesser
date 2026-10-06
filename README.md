@@ -35,6 +35,10 @@ local/           本地忽略资产（不入库）
 - 示例：`melodies/after_the_loop_song.hpp`（主旋律 + 卡农式对位 + 低音，三轨），
   由 `melodies/melodies.hpp` 统一汇总。
 
+## 已知限制
+
+- 支持读取包含 `Extensible`（`WAVE_FORMAT_EXTENSIBLE`）fmt 块的文件，暂不支持写出该扩展块。
+
 ```
 WAV 文件格式
 

@@ -91,6 +91,7 @@ public:
     RiffHeader&       RIFF()       { return riff; }
     const size_t& audioDataSize() const { return audioBytes; }
     uint32_t riff_size() const { return riff.riff_size; }
+    // 返回要写出的 fmt 块字节数；Extensible 扩展块的写出未支持。
     uint16_t fmt_size() const {
         uint16_t exsize = 0;
         if (format.isExtensible()) {
