@@ -250,6 +250,48 @@ static void testUnsupportedAndErrors() {
     }
 }
 
+static void testMultipleDataChunks() {
+    std::vector<uint8_t> body;
+    put_fourcc(body, "fmt ");
+    put_u32(body, 16);
+    put_u16(body, 1); put_u16(body, 1); put_u32(body, 8000);
+    put_u32(body, 16000); put_u16(body, 2); put_u16(body, 16);
+    put_fourcc(body, "data"); put_u32(body, 4);
+    body.insert(body.end(), {0x01, 0x02, 0x03, 0x04});
+    put_fourcc(body, "data"); put_u32(body, 2);
+    body.insert(body.end(), {0x05, 0x06});
+
+    std::vector<uint8_t> bytes;
+    put_fourcc(bytes, "RIFF");
+    put_u32(bytes, static_cast<uint32_t>(4 + body.size()));
+    put_fourcc(bytes, "WAVE");
+    bytes.insert(bytes.end(), body.begin(), body.end());
+
+    MemoryStream ms(bytes);
+    WavParser parser(ms);
+    parser.parse();
+
+    check(parser.wavFile().audioDataSize() == 6, "multi data size");
+    AudioDataBuffer loaded = parser.loadAudio();
+    check(loaded.byteSize() == 6, "multi data loadAudio size");
+    const uint8_t expect[6] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06};
+    check(std::memcmp(loaded.data(), expect, 6) == 0, "multi data append order");
+}
+
+static void testFmtString() {
+    const std::string path = std::string(WAV_TEST_DATA_DIR) + "/sample-100KB.wav";
+    FileStream fs(path, OpenMode::Read);
+    WavParser parser(fs);
+    parser.parse();
+    const std::string s = parser.fmtString();
+
+    check(s.find("RIFF") != std::string::npos, "fmtString RIFF");
+    check(s.find("fmt ") != std::string::npos, "fmtString fmt");
+    check(s.find("LIST") != std::string::npos, "fmtString LIST");
+    check(s.find("data") != std::string::npos, "fmtString data");
+    check(s.find("8000") != std::string::npos, "fmtString sampleRate");
+}
+
 static void testRiffValidation() {
     auto expectParseThrow = [](std::vector<uint8_t> bytes, const char* msg) {
         MemoryStream ms(std::move(bytes));
@@ -339,6 +381,8 @@ int main() {
     testFormatHelpers();
     testRealSamples();
     testOddChunkPadding();
+    testMultipleDataChunks();
+    testFmtString();
     testUnsupportedAndErrors();
     testRiffValidation();
     testSampleTypes();

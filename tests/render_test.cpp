@@ -181,6 +181,29 @@ int main() {
         check(!wf3.isValidFmt(), "isValidFmt false on inconsistent fmt");
     }
 
+    // release 随音符时长缩放：应改变渲染结果，且结尾均淡出到 0
+    {
+        SynthConfig def = cfg;
+        SynthConfig prop = cfg;
+        prop.releaseProportional = true;
+        prop.releaseRatio = 0.2;
+
+        const std::vector<ExNote> notes = {{Note::A4, 0.1}};
+        AudioDataBuffer a(SampleType::S16, 1, cfg.sampleRate);
+        AudioDataBuffer b(SampleType::S16, 1, cfg.sampleRate);
+        renderMelody(notes, a, def);
+        renderMelody(notes, b, prop);
+
+        bool differs = false;
+        for (std::size_t f = 0; f < a.frames() && !differs; ++f) {
+            if (sampleAt(a, f, 0) != sampleAt(b, f, 0)) differs = true;
+        }
+        check(differs, "proportional release changes render");
+
+        check(std::fabs(sampleAt(a, a.frames() - 1, 0)) < 0.05, "default fades to zero");
+        check(std::fabs(sampleAt(b, b.frames() - 1, 0)) < 0.05, "proportional fades to zero");
+    }
+
     if (g_failures == 0) {
         std::printf("render_test: all passed\n");
     }

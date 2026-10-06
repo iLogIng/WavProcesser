@@ -53,6 +53,10 @@ add_executable(roundtrip_test tests/roundtrip_test.cpp)
 target_link_libraries(roundtrip_test PRIVATE wavcore)
 add_test(NAME roundtrip COMMAND roundtrip_test)
 
+add_executable(file_io_test tests/file_io_test.cpp)
+target_link_libraries(file_io_test PRIVATE wavcore)
+add_test(NAME file_io COMMAND file_io_test)
+
 add_executable(wav_parser_test tests/wav_parser_test.cpp)
 target_link_libraries(wav_parser_test PRIVATE wavcore)
 target_compile_definitions(wav_parser_test PRIVATE
