@@ -15,7 +15,7 @@ namespace synth_timbre {
 
 inline constexpr double kTwoPi = 6.28318530717958647692;
 
-enum class Wave { Sine, Triangle, Saw, Square, Pulse25, Organ, Bell, Soft };
+enum class Wave { Sine, Triangle, Saw, SawSoft, Square, Pulse25, Organ, Bell, Soft };
 
 struct Partial {
     double ratio = 1.0;   // 相对基频（整数）
@@ -48,6 +48,12 @@ inline std::vector<Partial> partialsFor(const Timbre& t) {
         case Wave::Saw:
             for (int k = 1; k <= n; ++k) {
                 p.push_back({static_cast<double>(k), 1.0f / static_cast<float>(k)});
+            }
+            break;
+        case Wave::SawSoft:   // 更陡滚降，减小刺耳感
+            for (int k = 1; k <= n; ++k) {
+                p.push_back({static_cast<double>(k),
+                             1.0f / static_cast<float>(std::pow(static_cast<double>(k), 1.5))});
             }
             break;
         case Wave::Square:

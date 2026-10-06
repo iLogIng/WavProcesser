@@ -354,6 +354,17 @@ int main() {
         check(hf(renderTone(0.3)) < hf(renderTone(1.0)), "high-shelf reduces high frequency content");
     }
 
+    // 柔和锯齿比普通锯齿的高次谐波更少
+    {
+        Timbre saw;    saw.wave = Wave::Saw;     saw.partials = 16;
+        Timbre soft;   soft.wave = Wave::SawSoft; soft.partials = 16;
+        const std::vector<float> a = synth_timbre::buildWavetable(saw);
+        const std::vector<float> b = synth_timbre::buildWavetable(soft);
+        const double ratioA = harmonicMag(a, 8) / std::max(1e-9, harmonicMag(a, 1));
+        const double ratioB = harmonicMag(b, 8) / std::max(1e-9, harmonicMag(b, 1));
+        check(ratioB < ratioA, "SawSoft rolls off highs faster than Saw");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }
