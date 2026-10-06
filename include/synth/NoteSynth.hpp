@@ -67,17 +67,6 @@ inline double softClip(double x) {
     return std::tanh(x);
 }
 
-// 单条轨道展开后的时间片段
-struct Segment {
-    uint64_t   start    = 0;
-    uint64_t   end      = 0;
-    double     step     = 0.0;   // 每采样前进的周期数
-    bool       silent   = true;
-    double     noteGain = 1.0;
-    int        band     = 0;     // 音区（八度），用于选择带限波表
-    AdsrConfig env;
-};
-
 inline uint32_t hash32(uint32_t x) {
     x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
     return x;
@@ -123,47 +112,6 @@ inline Biquad designHighpass(double fc, double q, double rate) {
     bq.a1 = -2.0 * cw / a0;
     bq.a2 = (1.0 - alpha) / a0;
     return bq;
-}
-
-inline std::vector<Segment> buildSegments(const std::vector<ExNote>& notes,
-                                          double rate,
-                                          const SynthConfig& cfg,
-                                          const std::optional<AdsrConfig>& envOverride,
-                                          double offsetSeconds,
-                                          double humanizeSeconds,
-                                          uint32_t seed,
-                                          uint64_t& totalFrames) {
-    std::vector<Segment> segs;
-    double cum = 0.0;
-    uint32_t noteIndex = 0;
-    for (const auto& n : notes) {
-        const double dur = std::max(0.0, n.seconds);
-        if (dur <= 0.0) continue;
-
-        // humanize：起点稍晚（音符略短，绝不与后一音重叠）
-        double jitter = 0.0;
-        if (humanizeSeconds > 0.0) {
-            const double r = static_cast<double>(hash32(seed * 2654435761u + noteIndex * 40503u) & 0xFFFFu) / 65535.0;
-            jitter = std::min(humanizeSeconds * r, dur * 0.9);
-        }
-        ++noteIndex;
-
-        Segment seg;
-        seg.start = static_cast<uint64_t>(std::llround((cum + offsetSeconds + jitter) * rate));
-        cum += dur;
-        seg.end = static_cast<uint64_t>(std::llround((cum + offsetSeconds) * rate));
-        if (seg.end < seg.start) seg.end = seg.start;
-
-        const double freq = note_frequency_fast(n.note);
-        seg.silent   = (n.note == Note::Rest) || !(freq > 0.0);
-        seg.step     = freq / rate;
-        seg.noteGain = n.gain;
-        seg.band     = seg.silent ? 0 : std::min(9, static_cast<int>(n.note) / 12);
-        seg.env      = effectiveEnvelope(cfg, envOverride, dur);
-        segs.push_back(seg);
-    }
-    totalFrames = static_cast<uint64_t>(std::llround((cum + offsetSeconds) * rate));
-    return segs;
 }
 
 } // namespace synth_detail
