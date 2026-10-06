@@ -88,18 +88,3 @@ private:
     std::vector<uint8_t> bytes;
 };
 
-// ------------------------------------------------------------------
-// 采样块数据
-// SampleT      数据类型    U8/S16/S24/S32/F32/F64
-// Channels     通道数量    1/2/4/8
-// template<typename SampleT, size_t Channels = 1>
-// using SampleFrame = std::array<SampleT, Channels>;
-// 
-// template<typename SampleT, size_t Channels = 1>
-// using SampleBlock = std::vector<SampleFrame<SampleT, Channels>>;
-// 
-// template<typename SampleT, size_t Channels = 1>
-// class SampleView
-// {
-// 
-// };
