@@ -38,8 +38,11 @@ void renderToFile(const Song& song, const fs::path& path) {
 
     AudioDataBuffer audioData(SampleType::S16, kChannels, kRate);
     SynthConfig synth;
-    synth.sampleRate = kRate;
-    synth.amplitude  = 0.3;
+    synth.sampleRate   = kRate;
+    synth.amplitude    = 0.6;
+    synth.humanize     = 0.006;   // 轻抖动，避免机械齐射
+    synth.autoGain     = true;    // 按并发声部数留 headroom
+    synth.stereoSpread = 0.30;    // Haas 纵深
     renderSong(song, audioData, synth);
 
     MemoryStream mem;
@@ -69,6 +72,7 @@ int main(int argc, char** argv) {
         {"ebb_and_flow.wav",      &kEbbAndFlowSong},
         {"subject_and_answer.wav",&kSubjectAndAnswerSong},
         {"kaleidoscope.wav",      &kKaleidoscopeSong},
+        {"neon_dusk.wav",         &kNeonDuskSong},
     };
 
     for (const auto& e : entries) {

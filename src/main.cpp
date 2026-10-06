@@ -48,9 +48,12 @@ int main(int argc, char* argv[])
     AudioDataBuffer audioData(SampleType::S16, fmtinfo.channels, fmtinfo.sampleRate);
 
     SynthConfig synth;
-    synth.sampleRate = fmtinfo.sampleRate;
-    synth.amplitude  = 0.3;
-    renderSong(kKaleidoscopeSong, audioData, synth);
+    synth.sampleRate   = fmtinfo.sampleRate;
+    synth.amplitude    = 0.6;
+    synth.humanize     = 0.006;
+    synth.autoGain     = true;
+    synth.stereoSpread = 0.30;
+    renderSong(kNeonDuskSong, audioData, synth);
 
     std::cout << "seconds = " << audioData.duration() << "\n";
 
