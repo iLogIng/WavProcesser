@@ -97,8 +97,38 @@ inline std::vector<Chord> progression() {
         Chord::F,  Chord::Dm, Chord::E,  Chord::Am,
         Chord::Am, Chord::Dm, Chord::G,  Chord::C,
         Chord::F,  Chord::Dm, Chord::E,  Chord::A,
+        // Coda：主题头增值再现，正格终止落定（皮卡迪）
+        Chord::Dm, Chord::E,  Chord::Am, Chord::F,
+        Chord::Dm, Chord::E,  Chord::A,  Chord::A,
     });
     return p;
+}
+
+// 尾声中主题头以增值形式回来，最后完全落定
+inline std::vector<ExNote> leadCoda() {
+    return {
+        {Note::A4, 1.0}, {Note::B4, 0.5}, {Note::C5, 0.5},
+        {Note::D5, 1.0}, {Note::E5, 0.5}, {Note::G4s, 0.5},
+        {Note::A5, 2.0},
+        {Note::F5, 1.0}, {Note::E5, 0.5}, {Note::D5, 0.5},
+        {Note::C5, 1.0}, {Note::B4, 0.5}, {Note::A4, 0.5},
+        {Note::G4s, 1.0}, {Note::B4, 0.5}, {Note::E5, 0.5},
+        {Note::A5, 1.0}, {Note::E5, 0.5}, {Note::C5s, 0.5},
+        {Note::A4, 2.0},
+    };
+}
+
+inline std::vector<ExNote> counterCoda() {
+    return {
+        {Note::A3, 1.0}, {Note::F3, 1.0},
+        {Note::E3, 2.0},
+        {Note::A3, 2.0},
+        {Note::C4, 2.0},
+        {Note::D3, 2.0},
+        {Note::E3, 2.0},
+        {Note::C4s, 2.0},
+        {Note::E3, 2.0},
+    };
 }
 
 // 低音：慢段整小节长音，模进/张力段分解为根音+五度
@@ -346,6 +376,9 @@ inline Song makeSubjectAndAnswer() {
         append(lead, scaled(leadSec[s], sectionGain(s)));
         append(counter, scaled(cntSec[s], sectionGain(s)));
     }
+    // 尾声：让音乐真正落定，而不是戛然而止
+    append(lead, scaled(leadCoda(), 0.90f));
+    append(counter, scaled(counterCoda(), 0.90f));
 
     Track leadT;    leadT.notes = lead;                        route(leadT, {0, 1}, {1.00f, 1.00f});
     Track cntT;     cntT.notes = counter;                      route(cntT, {0}, {0.65f});
