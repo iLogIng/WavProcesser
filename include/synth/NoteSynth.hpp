@@ -14,6 +14,9 @@
 #include <optional>
 #include <vector>
 
+// 削峰方式
+enum class ClipMode { Hard, SoftClip, Lookahead };
+
 // 合成器配置
 struct SynthConfig {
     uint32_t   sampleRate = 44100;
@@ -21,7 +24,8 @@ struct SynthConfig {
     AdsrConfig envelope;
     bool       releaseProportional = false;   // release 随音符时长缩放
     double     releaseRatio        = 0.2;
-    bool       softClip            = true;    // 混音后软限幅，缓解削波
+    ClipMode   clipMode            = ClipMode::SoftClip;   // 削峰方式（Hard/SoftClip/Lookahead）
+    double     limiterCeiling      = 0.95;                 // Lookahead 天花板
     Timbre     timbre              = {};      // 默认音色（Track::timbre 可覆盖）
     double     humanize            = 0.0;     // 秒；每音符起点抖动上限（0=关）
     bool       autoGain            = false;   // 按并发声部数平滑压缩，给混音留 headroom
@@ -271,6 +275,15 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
     const double toneCoeff = cfg.toneHigh > 0.0 ? onePoleCoeff(cfg.toneHigh) : 0.0;
     std::vector<double> dcZ(chans, 0.0), toneZ(chans, 0.0);
 
+    // 前瞻限幅状态
+    const std::size_t look = static_cast<std::size_t>(std::max(1.0, std::round(0.005 * rate)));
+    const double limRel = std::exp(-1.0 / (0.100 * rate));
+    const double limAtk = 1.0 - std::exp(-1.0 / (0.001 * rate));
+    std::vector<std::vector<double>> dl;
+    std::size_t dlIdx = 0;
+    double limEnv = 0.0, limG = 1.0;
+    if (cfg.clipMode == ClipMode::Lookahead) dl.assign(chans, std::vector<double>(look, 0.0));
+
     for (uint64_t f = 0; f < maxFrames; ++f) {
         std::fill(mix.begin(), mix.end(), 0.0);
         int active = 0;
@@ -353,10 +366,27 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             mix[c] = x;
         }
 
+        if (!dl.empty()) {
+            double det = 0.0;
+            for (std::size_t c = 0; c < chans; ++c) det = std::max(det, std::fabs(mix[c]));
+            limEnv = std::max(det, limEnv * limRel);
+            const double target = limEnv > cfg.limiterCeiling ? cfg.limiterCeiling / limEnv : 1.0;
+            limG += limAtk * (target - limG);
+            for (std::size_t c = 0; c < chans; ++c) {
+                const double s = dl[c][dlIdx];
+                dl[c][dlIdx] = mix[c];
+                mix[c] = s * limG;
+            }
+            dlIdx = (dlIdx + 1) % look;
+        }
+
         for (std::size_t c = 0; c < chans; ++c) {
-            const double v = cfg.softClip
-                ? synth_detail::softClip(mix[c])
-                : std::clamp(mix[c], -1.0, 1.0);
+            double v = mix[c];
+            switch (cfg.clipMode) {
+                case ClipMode::Hard:      v = std::clamp(v, -1.0, 1.0); break;
+                case ClipMode::SoftClip:  v = synth_detail::softClip(v); break;
+                case ClipMode::Lookahead: v = std::clamp(v, -cfg.limiterCeiling, cfg.limiterCeiling); break;
+            }
             sample_codec::encode(out.sampleType(), v, frame.data() + c * sampleSize);
         }
         out.append_frame(frame.data());

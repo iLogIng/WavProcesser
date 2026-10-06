@@ -36,7 +36,7 @@ int main() {
         song.tracks = {t};
 
         SynthConfig linear = cfg;
-        linear.softClip = false;   // 验证线性增益关系
+        linear.clipMode = ClipMode::Hard;   // 验证线性增益关系
 
         AudioDataBuffer buf(SampleType::S16, 2, cfg.sampleRate);
         renderSong(song, buf, linear);

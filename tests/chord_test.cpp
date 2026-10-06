@@ -50,7 +50,7 @@ int main() {
         AudioDataBuffer buf(SampleType::S16, 2, kRate);
         SynthConfig cfg;
         cfg.sampleRate = kRate;
-        cfg.softClip = false;
+        cfg.clipMode = ClipMode::Hard;
         renderSteps(melody, buf, cfg);
         check(buf.frames() == static_cast<std::size_t>(1.0 * kRate), "chord timeline frames");
     }
@@ -73,7 +73,7 @@ int main() {
         AudioDataBuffer buf(SampleType::S16, 1, kRate);
         SynthConfig cfg;
         cfg.sampleRate = kRate;
-        cfg.softClip = false;
+        cfg.clipMode = ClipMode::Hard;
         renderSteps(melody, buf, cfg);
         check(buf.frames() == static_cast<std::size_t>(0.5 * kRate), "mixed-duration timeline frames");
     }
@@ -88,10 +88,10 @@ int main() {
         SynthConfig soft;
         soft.sampleRate = kRate;
         soft.amplitude = 1.0;
-        soft.softClip = true;
+        soft.clipMode = ClipMode::SoftClip;
 
         SynthConfig hard = soft;
-        hard.softClip = false;
+        hard.clipMode = ClipMode::Hard;
 
         AudioDataBuffer a(SampleType::S16, 1, kRate);
         AudioDataBuffer b(SampleType::S16, 1, kRate);

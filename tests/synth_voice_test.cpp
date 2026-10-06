@@ -382,6 +382,36 @@ int main() {
         check(toneRms(lp, 2000.0) < 0.1, "biquad lowpass attenuates above cutoff");
     }
 
+    // 前瞻限幅：峰值被压到天花板；软削波仍可选
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 8000;
+        cfg.amplitude = 1.0;
+
+        auto renderL = [&](ClipMode mode) {
+            Song s;
+            for (int i = 0; i < 4; ++i) {
+                Track t; t.notes = {{Note::A4, 0.3}};
+                s.tracks.push_back(t);
+            }
+            AudioDataBuffer buf(SampleType::S16, 1, cfg.sampleRate);
+            SynthConfig c = cfg; c.clipMode = mode; c.limiterCeiling = 0.8;
+            renderSong(s, buf, c);
+            return buf;
+        };
+        auto peakOf = [](const AudioDataBuffer& b) {
+            const std::size_t ss = b.bytesPerSample();
+            double p = 0.0;
+            for (std::size_t off = 0; off + ss <= b.byteSize(); off += ss) {
+                p = std::max(p, std::fabs(sample_codec::decode(b.sampleType(), b.data() + off)));
+            }
+            return p;
+        };
+
+        check(peakOf(renderL(ClipMode::Lookahead)) <= 0.82, "lookahead limiter holds the ceiling");
+        check(peakOf(renderL(ClipMode::SoftClip)) <= 1.0, "soft-clip mode still available");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }
