@@ -1,10 +1,10 @@
 #pragma once
 
-#include "ByteIO.hpp"
-#include "Fourcc.hpp"
-#include "WavLayout.hpp"
-#include "WavModel.hpp"
-#include "AudioData.hpp"
+#include "wav/ByteIO.hpp"
+#include "wav/Fourcc.hpp"
+#include "wav/WavLayout.hpp"
+#include "wav/WavModel.hpp"
+#include "wav/AudioData.hpp"
 
 #include <array>
 #include <iosfwd>

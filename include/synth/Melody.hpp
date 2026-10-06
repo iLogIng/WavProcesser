@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Note.hpp"
+#include "synth/Note.hpp"
 
 #include <cstdint>
 #include <vector>

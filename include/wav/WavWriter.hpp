@@ -2,11 +2,11 @@
 
 #include <iostream>
 
-#include "Fourcc.hpp"
-#include "WavLayout.hpp"
-#include "WavModel.hpp"
-#include "AudioData.hpp"
-#include "ByteIO.hpp"
+#include "wav/Fourcc.hpp"
+#include "wav/WavLayout.hpp"
+#include "wav/WavModel.hpp"
+#include "wav/AudioData.hpp"
+#include "wav/ByteIO.hpp"
 
 class WavWriter {
 public:

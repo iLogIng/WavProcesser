@@ -1,4 +1,4 @@
-#include "SampleCodec.hpp"
+#include "wav/SampleCodec.hpp"
 
 #include <array>
 #include <cmath>

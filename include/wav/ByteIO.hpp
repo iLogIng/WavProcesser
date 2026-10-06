@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Fourcc.hpp"
+#include "wav/Fourcc.hpp"
 #include <cstdint>
 #include <ios>
 #include <stdexcept>

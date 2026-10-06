@@ -1,9 +1,9 @@
 #pragma once
 
-#include "AudioData.hpp"
-#include "Melody.hpp"
-#include "Note.hpp"
-#include "SampleCodec.hpp"
+#include "wav/AudioData.hpp"
+#include "synth/Melody.hpp"
+#include "synth/Note.hpp"
+#include "wav/SampleCodec.hpp"
 
 #include <algorithm>
 #include <cmath>

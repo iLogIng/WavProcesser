@@ -31,7 +31,7 @@ target_compile_options(wavcore INTERFACE
 
 find_package(Threads REQUIRED)
 
-add_executable(WavProcesser main.cpp)
+add_executable(WavProcesser src/main.cpp)
 target_link_libraries(WavProcesser PRIVATE wavcore Threads::Threads)
 
 # 测试

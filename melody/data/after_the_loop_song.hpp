@@ -1,6 +1,6 @@
 #pragma once
 #include "after_the_loop.hpp"   // kAfterTheLoop
-#include "Melody.hpp"
+#include "synth/Melody.hpp"
 
 #include <vector>
 

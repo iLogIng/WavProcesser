@@ -1,10 +1,10 @@
-#include "AudioData.hpp"
-#include "MemoryStream.hpp"
-#include "NoteSynth.hpp"
-#include "WavLayout.hpp"
-#include "WavModel.hpp"
-#include "WavParser.hpp"
-#include "WavWriter.hpp"
+#include "wav/AudioData.hpp"
+#include "wav/MemoryStream.hpp"
+#include "synth/NoteSynth.hpp"
+#include "wav/WavLayout.hpp"
+#include "wav/WavModel.hpp"
+#include "wav/WavParser.hpp"
+#include "wav/WavWriter.hpp"
 
 #include <cstdint>
 #include <cstdio>

@@ -3,14 +3,14 @@
 #include <filesystem>
 #include <utility>
 
-#include "include/FileStream.hpp"
-#include "include/MemoryStream.hpp"
-#include "include/WavLayout.hpp"
-#include "include/WavModel.hpp"
-#include "include/AudioData.hpp"
-#include "include/WavParser.hpp"
-#include "include/WavWriter.hpp"
-#include "include/NoteSynth.hpp"
+#include "wav/FileStream.hpp"
+#include "wav/MemoryStream.hpp"
+#include "wav/WavLayout.hpp"
+#include "wav/WavModel.hpp"
+#include "wav/AudioData.hpp"
+#include "wav/WavParser.hpp"
+#include "wav/WavWriter.hpp"
+#include "synth/NoteSynth.hpp"
 
 #include "melody/data/after_the_loop_song.hpp"
 

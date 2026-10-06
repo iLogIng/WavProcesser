@@ -1,4 +1,4 @@
-#include "NoteSynth.hpp"
+#include "synth/NoteSynth.hpp"
 
 #include <cmath>
 #include <cstdio>

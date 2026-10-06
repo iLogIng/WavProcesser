@@ -1,5 +1,5 @@
-#include "NoteSynth.hpp"
-#include "SampleCodec.hpp"
+#include "synth/NoteSynth.hpp"
+#include "wav/SampleCodec.hpp"
 
 #include <algorithm>
 #include <cmath>

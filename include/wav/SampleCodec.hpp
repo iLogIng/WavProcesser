@@ -1,6 +1,6 @@
 #pragma once
 
-#include "AudioData.hpp"
+#include "wav/AudioData.hpp"
 
 #include <algorithm>
 #include <cmath>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ByteIO.hpp"
+#include "wav/ByteIO.hpp"
 
 #include <fstream>
 #include <filesystem>

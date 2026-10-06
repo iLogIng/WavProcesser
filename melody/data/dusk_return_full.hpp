@@ -1,5 +1,5 @@
 #pragma once
-#include "Note.hpp"
+#include "synth/Note.hpp"
 #include <vector>
 
 // by web deepseek-v4.1-flash

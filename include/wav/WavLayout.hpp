@@ -3,7 +3,7 @@
 #include <array>
 #include <cstdint>
 
-#include "Fourcc.hpp"
+#include "wav/Fourcc.hpp"
 
 /**
  * WAV:

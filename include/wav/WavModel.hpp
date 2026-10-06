@@ -3,8 +3,8 @@
 #include <utility>
 #include <vector>
 
-#include "Fourcc.hpp"
-#include "WavLayout.hpp"
+#include "wav/Fourcc.hpp"
+#include "wav/WavLayout.hpp"
 
 class WavFormat
 {
