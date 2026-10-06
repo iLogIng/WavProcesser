@@ -1,6 +1,7 @@
 #pragma once
 
 #include "synth/Envelope.hpp"
+#include "synth/Event.hpp"
 #include "synth/Note.hpp"
 #include "synth/Timbre.hpp"
 
@@ -16,7 +17,8 @@ struct Track {
     std::vector<float>    gains    = {};   // 与 channels 一一对应；缺省为 1.0
     double pan   = 0.5;                    // 立体声声像 0=左 1=右（channels 为空时生效）
     double width = 1.0;                    // 立体声宽度 0=单声道 1=满宽
-    std::vector<ExNote>   notes    = {};
+    std::vector<ExNote>   notes    = {};   // 顺序旋律（前端）；events 非空时以 events 为准
+    std::vector<NoteEvent> events  = {};   // 事件（复音，绝对时间）
     std::optional<Timbre>     timbre   = {};   // 覆盖全局音色；空 = 用 SynthConfig 默认
     std::optional<AdsrConfig> envelope = {};   // 覆盖全局包络（发音方式）；空 = 用全局
     double lowpass   = 0.0;                    // Hz，0 = 关（二阶低通，压低音声部的亮度）

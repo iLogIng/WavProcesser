@@ -65,6 +65,10 @@ add_executable(synth_voice_test tests/synth_voice_test.cpp)
 target_link_libraries(synth_voice_test PRIVATE wavcore)
 add_test(NAME synth_voice COMMAND synth_voice_test)
 
+add_executable(event_test tests/event_test.cpp)
+target_link_libraries(event_test PRIVATE wavcore)
+add_test(NAME event COMMAND event_test)
+
 add_executable(file_io_test tests/file_io_test.cpp)
 target_link_libraries(file_io_test PRIVATE wavcore)
 add_test(NAME file_io COMMAND file_io_test)
