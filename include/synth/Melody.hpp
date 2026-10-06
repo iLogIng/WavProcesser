@@ -21,6 +21,7 @@ struct Track {
     std::optional<AdsrConfig> envelope = {};   // 覆盖全局包络（发音方式）；空 = 用全局
     double lowpass   = 0.0;                    // Hz，0 = 关（一阶低通，压低音声部的亮度）
     double highpass  = 0.0;                    // Hz，0 = 关（一阶高通，去掉浑浊的低频）
+    double offset    = 0.0;                    // 秒；整轨延迟（strum/让声部错开）
 };
 
 // 多轨乐曲

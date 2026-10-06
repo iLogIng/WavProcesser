@@ -23,6 +23,7 @@ struct SynthConfig {
     double     releaseRatio        = 0.2;
     bool       softClip            = true;    // 混音后软限幅，缓解削波
     Timbre     timbre              = {};      // 默认音色（Track::timbre 可覆盖）
+    double     humanize            = 0.0;     // 秒；每音符起点抖动上限（0=关）
 
     AdsrConfig envelopeFor(double duration) const {
         AdsrConfig e = envelope;
@@ -62,21 +63,39 @@ struct Segment {
     AdsrConfig env;
 };
 
+inline uint32_t hash32(uint32_t x) {
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
+    return x;
+}
+
 inline std::vector<Segment> buildSegments(const std::vector<ExNote>& notes,
                                           double rate,
                                           const SynthConfig& cfg,
                                           const std::optional<AdsrConfig>& envOverride,
+                                          double offsetSeconds,
+                                          double humanizeSeconds,
+                                          uint32_t seed,
                                           uint64_t& totalFrames) {
     std::vector<Segment> segs;
     double cum = 0.0;
+    uint32_t noteIndex = 0;
     for (const auto& n : notes) {
         const double dur = std::max(0.0, n.seconds);
         if (dur <= 0.0) continue;
 
+        // humanize：起点稍晚（音符略短，绝不与后一音重叠）
+        double jitter = 0.0;
+        if (humanizeSeconds > 0.0) {
+            const double r = static_cast<double>(hash32(seed * 2654435761u + noteIndex * 40503u) & 0xFFFFu) / 65535.0;
+            jitter = std::min(humanizeSeconds * r, dur * 0.9);
+        }
+        ++noteIndex;
+
         Segment seg;
-        seg.start = static_cast<uint64_t>(std::llround(cum * rate));
+        seg.start = static_cast<uint64_t>(std::llround((cum + offsetSeconds + jitter) * rate));
         cum += dur;
-        seg.end = static_cast<uint64_t>(std::llround(cum * rate));
+        seg.end = static_cast<uint64_t>(std::llround((cum + offsetSeconds) * rate));
+        if (seg.end < seg.start) seg.end = seg.start;
 
         const double freq = note_frequency_fast(n.note);
         seg.silent   = (n.note == Note::Rest) || !(freq > 0.0);
@@ -85,7 +104,7 @@ inline std::vector<Segment> buildSegments(const std::vector<ExNote>& notes,
         seg.env      = effectiveEnvelope(cfg, envOverride, dur);
         segs.push_back(seg);
     }
-    totalFrames = static_cast<uint64_t>(std::llround(cum * rate));
+    totalFrames = static_cast<uint64_t>(std::llround((cum + offsetSeconds) * rate));
     return segs;
 }
 
@@ -156,11 +175,14 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
 
     std::vector<Player> players;
     uint64_t maxFrames = 0;
-    for (const auto& t : song.tracks) {
+    for (std::size_t ti = 0; ti < song.tracks.size(); ++ti) {
+        const Track& t = song.tracks[ti];
         Player p;
         p.track = &t;
         uint64_t frames = 0;
-        p.segs = synth_detail::buildSegments(t.notes, rate, cfg, t.envelope, frames);
+        p.segs = synth_detail::buildSegments(t.notes, rate, cfg, t.envelope,
+                                             t.offset, cfg.humanize,
+                                             static_cast<uint32_t>(ti), frames);
         p.table = synth_timbre::buildWavetable(t.timbre ? *t.timbre : cfg.timbre);
         p.lpCoeff = onePoleCoeff(t.lowpass);
         p.hpCoeff = onePoleCoeff(t.highpass);

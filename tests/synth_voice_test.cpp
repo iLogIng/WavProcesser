@@ -211,6 +211,44 @@ int main() {
         rmsLR(renderPan(0.0, 0.0), l, r); check(std::fabs(l - r) < 0.02, "width 0 collapses to mono");
     }
 
+    // 每轨延迟（strum）与 humanize
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 8000;
+        cfg.amplitude = 0.5;
+
+        auto firstOnset = [](const AudioDataBuffer& b) -> long {
+            const std::size_t ss = b.bytesPerSample();
+            for (std::size_t off = 0; off + ss <= b.byteSize(); off += ss) {
+                const double v = sample_codec::decode(b.sampleType(), b.data() + off);
+                if (std::fabs(v) > 0.01) return static_cast<long>(off / ss);
+            }
+            return -1;
+        };
+        auto renderMono = [&](const Track& t, double humanize) {
+            Song s; s.tracks = {t};
+            AudioDataBuffer buf(SampleType::S16, 1, cfg.sampleRate);
+            SynthConfig c = cfg; c.humanize = humanize;
+            renderSong(s, buf, c);
+            return buf;
+        };
+
+        Track t; t.notes = {{Note::A4, 0.4}};
+        const long base = firstOnset(renderMono(t, 0.0));
+        Track shifted = t; shifted.offset = 0.05;
+        const long later = firstOnset(renderMono(shifted, 0.0));
+        check(later - base >= 350 && later - base <= 450, "track offset shifts onset by ~50ms");
+
+        Track multi; multi.notes = {{Note::A4, 0.2}, {Note::B4, 0.2}, {Note::C5, 0.2}};
+        const AudioDataBuffer flat = renderMono(multi, 0.0);
+        const AudioDataBuffer hum  = renderMono(multi, 0.02);
+        long diff = 0;
+        for (std::size_t i = 0; i < flat.byteSize(); ++i) {
+            diff += std::abs(static_cast<int>(flat.data()[i]) - static_cast<int>(hum.data()[i]));
+        }
+        check(diff > 0, "humanize changes render");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }
