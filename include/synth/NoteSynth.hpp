@@ -85,8 +85,6 @@ inline double envelopeAt(double t, double duration, const AdsrConfig& cfg) {
     const double sustain = std::clamp(cfg.sustain, 0.0, 1.0);
     const double release = std::max(0.0, cfg.release);
 
-    // 优先保留 release，再在剩余时长里安排 attack/decay，
-    // 这样即使 A+D 超过时长，结尾也一定淡出到 0（避免爆音）。
     const double r = std::min(release, duration);
     const double remaining = duration - r;
     const double a = std::min(attack, remaining);
@@ -108,55 +106,13 @@ inline double envelopeAt(double t, double duration, const AdsrConfig& cfg) {
     return sustain;
 }
 
-// 单轨渲染：把音符序列渲染到 out 的所有通道（多声道时为 dual-mono）。
-// 采用相位累加器，且按累计时间取整，长曲不产生累计漂移。
+inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig& cfg);
+
+// 单轨渲染：把音符序列铺到 out 的所有通道。
 inline void renderMelody(const std::vector<ExNote>& notes,
                          AudioDataBuffer& out,
                          const SynthConfig& cfg) {
-    const std::size_t chans      = out.channels();
-    const std::size_t sampleSize = out.bytesPerSample();
-    if (cfg.sampleRate == 0 || chans == 0 || sampleSize == 0) return;
-
-    const double rate = static_cast<double>(cfg.sampleRate);
-
-    double totalSeconds = 0.0;
-    for (const auto& n : notes) totalSeconds += std::max(0.0, n.seconds);
-    out.reserve(out.byteSize()
-        + static_cast<std::size_t>(totalSeconds * rate) * out.frameSize());
-
-    std::vector<uint8_t> frame(out.frameSize(), 0);
-    double phase = 0.0;         // 周期数，保持在 [0, 1)
-    double cumSeconds = 0.0;    // 累计起点时间
-
-    for (const auto& n : notes) {
-        const double dur = std::max(0.0, n.seconds);
-        if (dur <= 0.0) continue;
-
-        const uint64_t startFrame = static_cast<uint64_t>(std::llround(cumSeconds * rate));
-        cumSeconds += dur;
-        const uint64_t endFrame = static_cast<uint64_t>(std::llround(cumSeconds * rate));
-        const uint64_t frames   = endFrame > startFrame ? endFrame - startFrame : 0;
-
-        const double freq   = note_frequency_fast(n.note);
-        const bool   silent = (n.note == Note::Rest) || !(freq > 0.0);
-        const double step   = freq / rate;
-        const AdsrConfig env = cfg.envelopeFor(dur);
-
-        for (uint64_t i = 0; i < frames; ++i) {
-            const double t = static_cast<double>(i) / rate;
-            double v = 0.0;
-            if (!silent) {
-                v = std::sin(2.0 * synth_detail::kPi * phase)
-                    * envelopeAt(t, dur, env) * cfg.amplitude * n.gain;
-                phase += step;
-                phase -= std::floor(phase);
-            }
-            for (std::size_t c = 0; c < chans; ++c) {
-                sample_codec::encode(out.sampleType(), v, frame.data() + c * sampleSize);
-            }
-            out.append_frame(frame.data());
-        }
-    }
+    renderSong(songFromMelody(notes, out.channels()), out, cfg);
 }
 
 // 多轨渲染：每条 Track 独立推进相位与包络，逐帧混音后写入各通道。
