@@ -4,3 +4,4 @@ local/
 compile_commands.json
 main
 /output.wav
+/output/

@@ -30,6 +30,10 @@ target_compile_options(wavcore INTERFACE
 add_executable(WavProcesser src/main.cpp)
 target_link_libraries(WavProcesser PRIVATE wavcore)
 
+# 将全部作品渲染到指定目录（默认 ./output）
+add_executable(render_all tools/render_all.cpp)
+target_link_libraries(render_all PRIVATE wavcore)
+
 # 测试
 enable_testing()
 
