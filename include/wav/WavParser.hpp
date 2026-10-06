@@ -198,8 +198,9 @@ if (c.id == ChunkID::kFmt) { stream
         << "\tbytesPerSec:        "       << format.fmt().bytesPerSec << "B/s\n"
         << "\tblockAlign:         "       << format.fmt().blockAlign << "B\n"
         << "\tbitsPerSample:      "       << format.fmt().bitsPerSample << "bits/sample\n";
-if (c.payload > 16) stream
-        << "extension:\n";
+if (c.payload >= 18) stream
+        << "extension:\n"
+        << "\tcbsize:             "       << format.exfmt().cbsize << '\n';
 if (c.payload >= 20) stream
         << "\tvalid bits/sample:  "       << format.exfmt().validBitsPerSample << '\n';
 if (c.payload >= 24) stream
