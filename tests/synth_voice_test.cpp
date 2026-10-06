@@ -249,6 +249,36 @@ int main() {
         check(diff > 0, "humanize changes render");
     }
 
+    // 平滑自动增益：并发声部多时降低峰值
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 8000;
+        cfg.amplitude = 0.5;
+
+        auto renderAG = [&](bool ag) {
+            Song s;
+            for (int i = 0; i < 4; ++i) {
+                Track t; t.notes = {{Note::A4, 0.3}};
+                s.tracks.push_back(t);
+            }
+            AudioDataBuffer buf(SampleType::S16, 1, cfg.sampleRate);
+            SynthConfig c = cfg; c.autoGain = ag;
+            renderSong(s, buf, c);
+            return buf;
+        };
+        auto peakOf = [](const AudioDataBuffer& b) {
+            const std::size_t ss = b.bytesPerSample();
+            double p = 0.0;
+            for (std::size_t off = 0; off + ss <= b.byteSize(); off += ss) {
+                p = std::max(p, std::fabs(sample_codec::decode(b.sampleType(), b.data() + off)));
+            }
+            return p;
+        };
+
+        check(peakOf(renderAG(true)) < peakOf(renderAG(false)), "autoGain reduces peak at high density");
+        check(peakOf(renderAG(true)) <= 1.0, "autoGain output bounded");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }

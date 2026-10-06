@@ -24,6 +24,8 @@ struct SynthConfig {
     bool       softClip            = true;    // 混音后软限幅，缓解削波
     Timbre     timbre              = {};      // 默认音色（Track::timbre 可覆盖）
     double     humanize            = 0.0;     // 秒；每音符起点抖动上限（0=关）
+    bool       autoGain            = false;   // 按并发声部数平滑压缩，给混音留 headroom
+    double     autoGainTau         = 0.05;    // 自动增益平滑时间常数（秒）
 
     AdsrConfig envelopeFor(double duration) const {
         AdsrConfig e = envelope;
@@ -195,8 +197,14 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
     std::vector<double>  mix(chans, 0.0);
     std::vector<uint8_t> frame(out.frameSize(), 0);
 
+    const double agCoeff = cfg.autoGain
+        ? 1.0 - std::exp(-1.0 / std::max(1e-6, cfg.autoGainTau) / rate)
+        : 0.0;
+    double agState = 1.0;
+
     for (uint64_t f = 0; f < maxFrames; ++f) {
         std::fill(mix.begin(), mix.end(), 0.0);
+        int active = 0;
 
         for (auto& p : players) {
             const auto& segs = p.segs;
@@ -208,6 +216,7 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
 
             double v = 0.0;
             if (!seg.silent) {
+                ++active;
                 const double dur    = static_cast<double>(seg.end - seg.start) / rate;
                 const double localT = static_cast<double>(f - seg.start) / rate;
                 v = synth_timbre::wavetableRead(p.table, p.phase)
@@ -249,6 +258,12 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                     mix[c] += v * g;
                 }
             }
+        }
+
+        if (cfg.autoGain) {
+            const double target = 1.0 / std::sqrt(static_cast<double>(std::max(1, active)));
+            agState += agCoeff * (target - agState);
+            for (auto& m : mix) m *= agState;
         }
 
         for (std::size_t c = 0; c < chans; ++c) {
