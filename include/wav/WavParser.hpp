@@ -19,8 +19,7 @@ private:
 
     void parseRIFF()
     {
-        auto& riff = file.RIFF();
-        stream.read((char*)&riff, sizeof(riff));
+        stream.read(reinterpret_cast<char*>(&file.RIFF()), sizeof(RiffHeader));
     }
     void parseFmtChunk(size_t offset, const ChunkHeader& chead)
     {

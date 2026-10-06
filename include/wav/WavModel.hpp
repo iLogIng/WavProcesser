@@ -88,9 +88,9 @@ public:
     const FmtInfoBlockEx& exfmt() const { return format.exfmt(); }
     const WavFormat& wavFormat() const { return format; }
     const RiffHeader& RIFF() const { return riff; }
-    const RiffHeader& RIFF() { return riff; }
+    RiffHeader&       RIFF()       { return riff; }
     const size_t& audioDataSize() const { return audioBytes; }
-    const uint32_t& riff_size() { return riff.riff_size; }
+    uint32_t riff_size() const { return riff.riff_size; }
     uint16_t fmt_size() const {
         uint16_t exsize = 0;
         if (format.isExtensible()) {
