@@ -2,6 +2,7 @@
 
 #include "wav/AudioData.hpp"
 #include "synth/Chord.hpp"
+#include "synth/Envelope.hpp"
 #include "synth/Melody.hpp"
 #include "synth/Note.hpp"
 #include "synth/Timbre.hpp"
@@ -10,15 +11,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <vector>
-
-// 可配置的四段包络
-struct AdsrConfig {
-    double attack  = 0.005;
-    double decay   = 0.0;
-    double sustain = 1.0;
-    double release = 0.05;
-};
 
 // 合成器配置
 struct SynthConfig {
@@ -38,6 +32,17 @@ struct SynthConfig {
         return e;
     }
 };
+
+// 取该音符的有效包络：逐轨覆盖优先，再按需缩放 release
+inline AdsrConfig effectiveEnvelope(const SynthConfig& cfg,
+                                    const std::optional<AdsrConfig>& overrideEnv,
+                                    double duration) {
+    AdsrConfig e = overrideEnv ? *overrideEnv : cfg.envelope;
+    if (cfg.releaseProportional && duration > 0.0) {
+        e.release = std::min(e.release, duration * cfg.releaseRatio);
+    }
+    return e;
+}
 
 namespace synth_detail {
 inline constexpr double kPi = 3.14159265358979323846;
@@ -60,6 +65,7 @@ struct Segment {
 inline std::vector<Segment> buildSegments(const std::vector<ExNote>& notes,
                                           double rate,
                                           const SynthConfig& cfg,
+                                          const std::optional<AdsrConfig>& envOverride,
                                           uint64_t& totalFrames) {
     std::vector<Segment> segs;
     double cum = 0.0;
@@ -76,7 +82,7 @@ inline std::vector<Segment> buildSegments(const std::vector<ExNote>& notes,
         seg.silent   = (n.note == Note::Rest) || !(freq > 0.0);
         seg.step     = freq / rate;
         seg.noteGain = n.gain;
-        seg.env      = cfg.envelopeFor(dur);
+        seg.env      = effectiveEnvelope(cfg, envOverride, dur);
         segs.push_back(seg);
     }
     totalFrames = static_cast<uint64_t>(std::llround(cum * rate));
@@ -147,7 +153,7 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         Player p;
         p.track = &t;
         uint64_t frames = 0;
-        p.segs = synth_detail::buildSegments(t.notes, rate, cfg, frames);
+        p.segs = synth_detail::buildSegments(t.notes, rate, cfg, t.envelope, frames);
         p.table = synth_timbre::buildWavetable(t.timbre ? *t.timbre : cfg.timbre);
         maxFrames = std::max(maxFrames, frames);
         players.push_back(std::move(p));

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "synth/Envelope.hpp"
 #include "synth/Note.hpp"
 #include "synth/Timbre.hpp"
 
@@ -14,7 +15,8 @@ struct Track {
     std::vector<uint16_t> channels = {};   // 输出通道；空 = 全部通道
     std::vector<float>    gains    = {};   // 与 channels 一一对应；缺省为 1.0
     std::vector<ExNote>   notes    = {};
-    std::optional<Timbre> timbre   = {};   // 覆盖全局音色；空 = 用 SynthConfig 默认
+    std::optional<Timbre>     timbre   = {};   // 覆盖全局音色；空 = 用 SynthConfig 默认
+    std::optional<AdsrConfig> envelope = {};   // 覆盖全局包络（发音方式）；空 = 用全局
 };
 
 // 多轨乐曲

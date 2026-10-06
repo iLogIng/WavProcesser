@@ -105,6 +105,47 @@ int main() {
         check(diff > 0, "distinct timbres render differently");
     }
 
+    // 每轨包络覆盖
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 8000;
+        cfg.amplitude = 0.5;
+        cfg.envelope.attack = 0.005;
+
+        AdsrConfig slow;
+        slow.attack = 0.2;
+        slow.sustain = 0.3;
+
+        std::optional<AdsrConfig> ov = slow;
+        const AdsrConfig eff = effectiveEnvelope(cfg, ov, 1.0);
+        check(std::fabs(eff.attack - 0.2) < 1e-12 && std::fabs(eff.sustain - 0.3) < 1e-12,
+              "track envelope override applied");
+
+        const AdsrConfig base = effectiveEnvelope(cfg, {}, 1.0);
+        check(std::fabs(base.attack - cfg.envelope.attack) < 1e-12, "global envelope fallback");
+
+        Track plainT;
+        plainT.notes = {{Note::A4, 0.4}};
+
+        Track slowT;
+        slowT.envelope = slow;
+        slowT.notes = {{Note::A4, 0.4}};
+
+        Song plainSong; plainSong.tracks = {plainT};
+        Song slowSong;  slowSong.tracks  = {slowT};
+
+        AudioDataBuffer a(SampleType::S16, 1, cfg.sampleRate);
+        AudioDataBuffer b(SampleType::S16, 1, cfg.sampleRate);
+        renderSong(plainSong, a, cfg);
+        renderSong(slowSong, b, cfg);
+
+        long diff = 0;
+        for (std::size_t i = 0; i < a.byteSize(); ++i) {
+            diff += std::abs(static_cast<int>(a.data()[i]) - static_cast<int>(b.data()[i]));
+        }
+        check(diff > 0, "envelope override changes render");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }
