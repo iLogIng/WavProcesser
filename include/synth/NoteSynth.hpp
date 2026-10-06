@@ -4,6 +4,7 @@
 #include "synth/Chord.hpp"
 #include "synth/Melody.hpp"
 #include "synth/Note.hpp"
+#include "synth/Timbre.hpp"
 #include "wav/SampleCodec.hpp"
 
 #include <algorithm>
@@ -27,6 +28,7 @@ struct SynthConfig {
     bool       releaseProportional = false;   // release 随音符时长缩放
     double     releaseRatio        = 0.2;
     bool       softClip            = true;    // 混音后软限幅，缓解削波
+    Timbre     timbre              = {};      // 默认音色（Track::timbre 可覆盖）
 
     AdsrConfig envelopeFor(double duration) const {
         AdsrConfig e = envelope;
@@ -134,6 +136,7 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
     struct Player {
         const Track*                        track = nullptr;
         std::vector<synth_detail::Segment>  segs;
+        std::vector<float>                  table;   // 该声部的波表
         std::size_t                         index = 0;
         double                              phase = 0.0;
     };
@@ -145,6 +148,7 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         p.track = &t;
         uint64_t frames = 0;
         p.segs = synth_detail::buildSegments(t.notes, rate, cfg, frames);
+        p.table = synth_timbre::buildWavetable(t.timbre ? *t.timbre : cfg.timbre);
         maxFrames = std::max(maxFrames, frames);
         players.push_back(std::move(p));
     }
@@ -169,7 +173,7 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             if (!seg.silent) {
                 const double dur    = static_cast<double>(seg.end - seg.start) / rate;
                 const double localT = static_cast<double>(f - seg.start) / rate;
-                v = std::sin(2.0 * synth_detail::kPi * p.phase)
+                v = synth_timbre::wavetableRead(p.table, p.phase)
                     * envelopeAt(localT, dur, seg.env) * cfg.amplitude * seg.noteGain;
                 p.phase += seg.step;
                 p.phase -= std::floor(p.phase);

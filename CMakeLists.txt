@@ -61,6 +61,10 @@ add_executable(chord_test tests/chord_test.cpp)
 target_link_libraries(chord_test PRIVATE wavcore)
 add_test(NAME chord COMMAND chord_test)
 
+add_executable(synth_voice_test tests/synth_voice_test.cpp)
+target_link_libraries(synth_voice_test PRIVATE wavcore)
+add_test(NAME synth_voice COMMAND synth_voice_test)
+
 add_executable(file_io_test tests/file_io_test.cpp)
 target_link_libraries(file_io_test PRIVATE wavcore)
 add_test(NAME file_io COMMAND file_io_test)

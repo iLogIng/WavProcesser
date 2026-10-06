@@ -1,8 +1,10 @@
 #pragma once
 
 #include "synth/Note.hpp"
+#include "synth/Timbre.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // 一条独立声部：拥有自己的音符序列，可路由到一个或多个通道
@@ -12,6 +14,7 @@ struct Track {
     std::vector<uint16_t> channels = {};   // 输出通道；空 = 全部通道
     std::vector<float>    gains    = {};   // 与 channels 一一对应；缺省为 1.0
     std::vector<ExNote>   notes    = {};
+    std::optional<Timbre> timbre   = {};   // 覆盖全局音色；空 = 用 SynthConfig 默认
 };
 
 // 多轨乐曲
