@@ -11,8 +11,7 @@
 #include "include/WavParser.hpp"
 #include "include/WavWriter.hpp"
 
-#include "melody/Melodies.hpp"
-#include "mymelody/after_the_loop.hpp"
+#include "melody/data/after_the_loop.hpp"
 
 namespace fs = std::filesystem;
 
