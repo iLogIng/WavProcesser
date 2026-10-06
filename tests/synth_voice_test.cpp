@@ -146,6 +146,37 @@ int main() {
         check(diff > 0, "envelope override changes render");
     }
 
+    // 每轨滤波：低通衰减高音，高通衰减低音
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 44100;
+        cfg.amplitude = 0.5;
+
+        auto renderOne = [&](const Track& track) {
+            Song s; s.tracks = {track};
+            AudioDataBuffer buf(SampleType::S16, 1, cfg.sampleRate);
+            renderSong(s, buf, cfg);
+            return buf;
+        };
+        auto rmsOf = [](const AudioDataBuffer& b) {
+            const std::size_t ss = b.bytesPerSample();
+            double acc = 0.0; std::size_t n = 0;
+            for (std::size_t off = 0; off + ss <= b.byteSize(); off += ss) {
+                const double v = sample_codec::decode(b.sampleType(), b.data() + off);
+                acc += v * v; ++n;
+            }
+            return n ? std::sqrt(acc / static_cast<double>(n)) : 0.0;
+        };
+
+        Track hi;   hi.notes   = {{Note::A5, 0.4}};
+        Track hiLp; hiLp.notes = {{Note::A5, 0.4}}; hiLp.lowpass = 300.0;
+        check(rmsOf(renderOne(hiLp)) < 0.7 * rmsOf(renderOne(hi)), "lowpass attenuates highs");
+
+        Track lo;   lo.notes   = {{Note::A2, 0.4}};
+        Track loHp; loHp.notes = {{Note::A2, 0.4}}; loHp.highpass = 800.0;
+        check(rmsOf(renderOne(loHp)) < 0.7 * rmsOf(renderOne(lo)), "highpass attenuates lows");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }

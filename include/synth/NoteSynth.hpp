@@ -139,12 +139,19 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
 
     const double rate = static_cast<double>(cfg.sampleRate);
 
+    const auto onePoleCoeff = [rate](double fc) {
+        const double f = std::min(fc, rate * 0.45);
+        return f > 0.0 ? 1.0 - std::exp(-2.0 * synth_detail::kPi * f / rate) : 0.0;
+    };
+
     struct Player {
         const Track*                        track = nullptr;
         std::vector<synth_detail::Segment>  segs;
         std::vector<float>                  table;   // 该声部的波表
         std::size_t                         index = 0;
         double                              phase = 0.0;
+        double                              lpCoeff = 0.0, lpZ = 0.0;   // 低通
+        double                              hpCoeff = 0.0, hpZ = 0.0;   // 高通（用低通做差）
     };
 
     std::vector<Player> players;
@@ -155,6 +162,8 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         uint64_t frames = 0;
         p.segs = synth_detail::buildSegments(t.notes, rate, cfg, t.envelope, frames);
         p.table = synth_timbre::buildWavetable(t.timbre ? *t.timbre : cfg.timbre);
+        p.lpCoeff = onePoleCoeff(t.lowpass);
+        p.hpCoeff = onePoleCoeff(t.highpass);
         maxFrames = std::max(maxFrames, frames);
         players.push_back(std::move(p));
     }
@@ -183,6 +192,16 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                     * envelopeAt(localT, dur, seg.env) * cfg.amplitude * seg.noteGain;
                 p.phase += seg.step;
                 p.phase -= std::floor(p.phase);
+            }
+
+            // 逐轨一阶滤波（先高通去浑浊，再低通定亮度）
+            if (p.hpCoeff > 0.0) {
+                p.hpZ += p.hpCoeff * (v - p.hpZ);
+                v -= p.hpZ;
+            }
+            if (p.lpCoeff > 0.0) {
+                p.lpZ += p.lpCoeff * (v - p.lpZ);
+                v = p.lpZ;
             }
 
             const auto& channels = p.track->channels;
