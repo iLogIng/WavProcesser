@@ -5,6 +5,7 @@
 #include "wav/WavLayout.hpp"
 #include "wav/WavModel.hpp"
 #include "wav/AudioData.hpp"
+#include "wav/SampleFormat.hpp"
 
 #include <array>
 #include <iosfwd>
@@ -122,24 +123,6 @@ public:
 
     std::string fmtString();
 
-    bool isFloatFormat() const {
-        const FmtInfoBlock& fmt = file.fmt();
-        switch (fmt.compressionCode) {
-            case 1:                 // WAVE_FORMAT_PCM
-                return false;
-            case 3:                 // WAVE_FORMAT_IEEE_FLOAT
-                return true;
-            case 0xFFFE: {          // WAVE_FORMAT_EXTENSIBLE
-                const auto& guid = file.exfmt().subFormatGUID;
-                // GUID 前 4 字节小端表示格式码：03 00 00 00 为 IEEE float
-                return guid[0] == 0x03 && guid[1] == 0x00
-                    && guid[2] == 0x00 && guid[3] == 0x00;
-            }
-            default:
-                throw std::runtime_error("unsupported WAV compression code");
-        }
-    }
-
     AudioDataBuffer loadAudio();
 
 private:
@@ -158,24 +141,14 @@ WavParser::loadAudio() {
     if (fmt.blockAlign == 0)
         throw std::runtime_error("invalid WAV: blockAlign is 0");
 
-    const bool isFloat = isFloatFormat();
-    SampleType st;
-    switch (fmt.bitsPerSample) {
-        case 8:
-            st = SampleType::U8; break;
-        case 16:
-            st = SampleType::S16; break;
-        case 24:
-            st = SampleType::S24; break;
-        case 32:
-            st = isFloat ? SampleType::F32 : SampleType::S32; break;
-        case 64:
-            st = SampleType::F64; break;
-        default:
-            throw std::runtime_error("unsupported WAV bit depth");
-    }
-    if (isFloat && fmt.bitsPerSample != 32 && fmt.bitsPerSample != 64)
-        throw std::runtime_error("unsupported floating-point WAV bit depth");
+    if (!wav_format::isSupportedCompression(fmt.compressionCode))
+        throw std::runtime_error("unsupported WAV compression code");
+
+    const SampleType st =
+        wav_format::sampleTypeOf(fmt.compressionCode, fmt.bitsPerSample,
+                                 file.exfmt().subFormatGUID);
+    if (st == SampleType::Unknown)
+        throw std::runtime_error("unsupported WAV bit depth");
 
     AudioDataBuffer buffer(st, fmt.channels, fmt.sampleRate);
     buffer.reserve(file.audioDataSize());
