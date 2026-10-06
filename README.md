@@ -28,13 +28,14 @@ local/           本地忽略资产（不入库）
 - `SynthConfig` / `AdsrConfig`：可配置 ADSR 包络（attack/decay/sustain/release），
   支持 release 随音符时长缩放（`releaseProportional`）。
 - `renderMelody()`：单条旋律渲染到所有通道。
-- `Track` / `Song`：多轨模型。一条 `Track` 拥有独立音符序列，可路由到一个或多个通道：
-  - 多条 `Track` 指向不同通道 → **逐通道独立音高**；
-  - 一条 `Track` 扇出到多个通道并给不同 `gains` → **逐通道音量/声像**。
-- 合成采用相位累加器，逐帧混音后按目标格式（U8/S16/S24/S32/F32/F64）编码写入。
-- 混音后默认走软限幅（`SynthConfig::softClip`，`tanh` 曲线），缓解多轨叠加的削波；关闭则退回硬限幅。
-- 示例：`melodies/after_the_loop_song.hpp`（主旋律 + 卡农式对位 + 低音，三轨），
-  由 `melodies/melodies.hpp` 统一汇总。
+- `Track` / `Song`：`Song` 由多条 `Track` 组成；每条 `Track` 是一个（可复音的）声部，拥有
+  音色（`timbre`：Sine/Triangle/Saw/SawSoft/Square/Pulse25/Organ/Bell/Soft 及自定义分音）、
+  包络（`envelope`）、二阶滤波（`lowpass`/`highpass` + `Q`）、声像/宽度（`pan`/`width`）与 `offset`。
+- 声部内容可用顺序旋律 `notes`（`ExNote`）或**事件** `events`（`NoteEvent`，绝对时间、可任意重叠）。
+- 合成用带限波表振荡器 + 相位累加器，逐帧混音后按目标格式（U8/S16/S24/S32/F32/F64）编码。
+- 总线处理：`humanize` 抖动、`autoGain` 自动增益、`stereoSpread`（Haas 纵深）、
+  高低频搁架 `toneHigh`/`toneLow`、DC 阻断，以及削峰模式 `clipMode`（`Hard`/`SoftClip`/`Lookahead`）。
+- 示例由 `melodies/melodies.hpp` 统一汇总。
 
 ### 和弦
 
@@ -50,15 +51,26 @@ std::vector<Step> melody = {
 renderSteps(melody, audioData, cfg);
 ```
 
-- 声部数 = 各步成员数的最大值；每步时长 = 该步成员时长的最大值。
-- 步内成员按各自时长发声，剩余时间补 `Rest`：如"四分 + 十六分"中十六分只响 1/16，不会被拉长。
-- 需要"同一轨内任意重叠、步内不同时长"等更复杂复音时，见下方后续方向。
+- 由 `songFromSteps()` / `trackFromSteps()` 展开为**一条事件化复音轨**：每步时长 = 该步成员时长的最大值；
+  步内成员同起点、按各自时长发声（如"四分 + 十六分"中十六分只响 1/16，不被拉长）。
 
-### 后续方向：事件化轨道
+### 事件化复音（事件轨）
 
-当前 `Track` 是"顺序音符"，同一轨内音符互不重叠，和弦靠多条轨展开。后续可将 `Track` 改为
-"带起始时间与时长的事件集合"，渲染时按时间轴收集活动音符——即可在同一轨内表达任意重叠
-（真正的复音、交叉淡化、步内不同时长等）。此为方向记录，尚未实现。
+一条 `Track` 可持有 `NoteEvent` 事件列表，按**绝对时间**（秒）描述，允许**任意重叠**
+（和弦、连奏、错位长音），无需拆成多条轨：
+
+```cpp
+NoteEvent a{Note::C4, 0.0, 1.0};    // 起点 0s，时长 1s
+a.timbre = Timbre{Wave::Saw, 10};   // 逐事件音色
+a.envelope = AdsrConfig{/* ... */}; // 逐事件包络
+a.pan    = 0.25;                    // 逐事件声像
+NoteEvent b{Note::E4, 0.0, 1.0};
+track.events = {a, b};              // 同一轨内同时发声（复音）
+```
+
+- 每个事件拥有独立相位、带限波表与滤波状态；可逐事件覆盖 **音色 / 包络 / 声像 / 增益**。
+- `events` 为空时自动由 `notes`（顺序旋律）转换；两者互斥，`events` 优先。
+- 顺序旋律与复音事件走同一套渲染路径。
 
 ## 已知限制
 
