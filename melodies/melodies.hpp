@@ -9,3 +9,4 @@
 #include "borrowed_time.hpp"
 #include "ebb_and_flow.hpp"
 #include "subject_and_answer.hpp"
+#include "kaleidoscope.hpp"
