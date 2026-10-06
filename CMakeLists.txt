@@ -52,3 +52,7 @@ add_test(NAME frequency COMMAND frequency_test)
 add_executable(render_test tests/render_test.cpp)
 target_link_libraries(render_test PRIVATE wavcore)
 add_test(NAME render COMMAND render_test)
+
+add_executable(roundtrip_test tests/roundtrip_test.cpp)
+target_link_libraries(roundtrip_test PRIVATE wavcore)
+add_test(NAME roundtrip COMMAND roundtrip_test)

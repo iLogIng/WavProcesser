@@ -1,6 +1,27 @@
 # Wav Processer
 
-> v0.1.0  
+> v0.1.0
+
+## 构建与测试
+
+```sh
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+默认运行生成 `output.wav`；`./build/WavProcesser <file.wav>` 解析并打印格式信息。
+
+## 合成与多轨模型
+
+- `SynthConfig` / `AdsrConfig`：可配置 ADSR 包络（attack/decay/sustain/release），
+  支持 release 随音符时长缩放（`releaseProportional`）。
+- `renderMelody()`：单条旋律渲染到所有通道。
+- `Track` / `Song`：多轨模型。一条 `Track` 拥有独立音符序列，可路由到一个或多个通道：
+  - 多条 `Track` 指向不同通道 → **逐通道独立音高**；
+  - 一条 `Track` 扇出到多个通道并给不同 `gains` → **逐通道音量/声像**。
+- 合成采用相位累加器，逐帧混音后按目标格式（U8/S16/S24/S32/F32/F64）编码写入。
+- 示例：`melody/data/after_the_loop_song.hpp`（主旋律 + 卡农式对位 + 低音，三轨）。
 
 ```
 WAV 文件格式
