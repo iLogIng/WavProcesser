@@ -28,6 +28,9 @@ struct SynthConfig {
     double     autoGainTau         = 0.05;    // 自动增益平滑时间常数（秒）
     double     stereoSpread        = 0.0;     // 立体声纵深：对 S 分量加 Haas 延迟（0=关）
     double     stereoDelayMs       = 8.0;     // Haas 延迟（毫秒）
+    double     toneHigh            = 8000.0;  // Hz；总线高频搁架拐点（0=关）
+    double     toneHighGain        = 0.7;     // 搁架高频增益（1=不变，0.7≈高频降 ~3dB）
+    bool       dcBlock             = true;    // 总线上 ~20Hz 高通，去直流/隆隆
 
     AdsrConfig envelopeFor(double duration) const {
         AdsrConfig e = envelope;
@@ -221,6 +224,11 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         sDelay.assign(n, 0.0);
     }
 
+    // 总线音色：DC 阻断（20Hz 高通）+ 高频搁架
+    const double dcCoeff   = cfg.dcBlock ? onePoleCoeff(20.0) : 0.0;
+    const double toneCoeff = cfg.toneHigh > 0.0 ? onePoleCoeff(cfg.toneHigh) : 0.0;
+    std::vector<double> dcZ(chans, 0.0), toneZ(chans, 0.0);
+
     for (uint64_t f = 0; f < maxFrames; ++f) {
         std::fill(mix.begin(), mix.end(), 0.0);
         int active = 0;
@@ -293,6 +301,20 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             const double side = (x - delayed) * 0.5 * cfg.stereoSpread;
             mix[0] += side;
             mix[1] -= side;
+        }
+
+        // 总线 DC 阻断 + 高频搁架（柔化刺耳的高频）
+        for (std::size_t c = 0; c < chans; ++c) {
+            double x = mix[c];
+            if (dcCoeff > 0.0) {
+                dcZ[c] += dcCoeff * (x - dcZ[c]);
+                x -= dcZ[c];
+            }
+            if (toneCoeff > 0.0) {
+                toneZ[c] += toneCoeff * (x - toneZ[c]);
+                x = toneZ[c] + cfg.toneHighGain * (x - toneZ[c]);
+            }
+            mix[c] = x;
         }
 
         for (std::size_t c = 0; c < chans; ++c) {

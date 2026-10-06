@@ -323,6 +323,37 @@ int main() {
         check(harmonicMag(full, 12) > 0.001, "wide cap keeps high harmonics");
     }
 
+    // 总线高频搁架：增益越低，高频越少
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 44100;
+        cfg.amplitude = 0.5;
+        cfg.dcBlock = false;   // 隔离搁架的作用
+
+        Timbre saw; saw.wave = Wave::Saw; saw.partials = 12;
+
+        auto renderTone = [&](double gain) {
+            Track t; t.notes = {{Note::A5, 0.4}}; t.timbre = saw;
+            Song s; s.tracks = {t};
+            AudioDataBuffer buf(SampleType::S16, 1, cfg.sampleRate);
+            SynthConfig c = cfg; c.toneHigh = 2000.0; c.toneHighGain = gain;
+            renderSong(s, buf, c);
+            return buf;
+        };
+        auto hf = [](const AudioDataBuffer& b) {
+            const std::size_t ss = b.bytesPerSample();
+            double prev = 0.0, acc = 0.0; bool first = true;
+            for (std::size_t off = 0; off + ss <= b.byteSize(); off += ss) {
+                const double v = sample_codec::decode(b.sampleType(), b.data() + off);
+                if (!first) { const double d = v - prev; acc += d * d; }
+                prev = v; first = false;
+            }
+            return acc;
+        };
+
+        check(hf(renderTone(0.3)) < hf(renderTone(1.0)), "high-shelf reduces high frequency content");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }
