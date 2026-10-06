@@ -43,6 +43,9 @@ void renderToFile(const Song& song, const fs::path& path) {
     synth.humanize     = 0.006;   // 轻抖动，避免机械齐射
     synth.autoGain     = true;    // 按并发声部数留 headroom
     synth.stereoSpread = 0.30;    // Haas 纵深
+    synth.clipMode     = ClipMode::Lookahead;   // 用前瞻限幅替代硬削
+    synth.toneLow      = 180.0;   // 低频搁架，收一点轰鸣
+    synth.toneLowGain  = 0.6;
     renderSong(song, audioData, synth);
 
     MemoryStream mem;

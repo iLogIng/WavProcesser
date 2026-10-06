@@ -229,37 +229,40 @@ inline Song makeNeonDusk() {
 
     Song song;
 
-    // 主音：明亮锯齿 + 高通，短促起音
-    Timbre leadTimbre; leadTimbre.wave = Wave::Saw; leadTimbre.partials = 10;
+    // 主音：柔和锯齿 + 低通（去掉刺耳的高频边），短促起音
+    Timbre leadTimbre; leadTimbre.wave = Wave::SawSoft; leadTimbre.partials = 9;
     AdsrConfig leadEnv; leadEnv.attack = 0.004; leadEnv.release = 0.14;
     Track leadT; leadT.notes = lead; leadT.timbre = leadTimbre;
-    leadT.highpass = 140.0; leadT.pan = 0.5; leadT.width = 0.55; leadT.envelope = leadEnv;
+    leadT.lowpass = 5200.0; leadT.pan = 0.5; leadT.width = 0.5; leadT.envelope = leadEnv;
 
     // 低音：三角波 + 低通，居中收窄
     Timbre bassTimbre; bassTimbre.wave = Wave::Triangle; bassTimbre.partials = 6;
     Track bassT; bassT.notes = bass; bassT.timbre = bassTimbre;
     bassT.lowpass = 900.0; bassT.pan = 0.5; bassT.width = 0.0;
 
-    // 固定音型：脉冲 + 高通，偏右
-    Timbre ostTimbre; ostTimbre.wave = Wave::Pulse25; ostTimbre.partials = 8;
+    // 固定音型：脉冲 + 低通，偏右
+    Timbre ostTimbre; ostTimbre.wave = Wave::Pulse25; ostTimbre.partials = 6;
     Track ostT; ostT.notes = ost; ostT.timbre = ostTimbre;
-    ostT.highpass = 400.0; ostT.pan = 0.66; ostT.width = 0.8;
+    ostT.lowpass = 6000.0; ostT.pan = 0.62; ostT.width = 0.7;
 
     song.tracks = {leadT, bassT, ostT};
 
-    // comp：柔和小音量，声像铺开并逐轨轻微错开（strum）
+    // comp：只保留 3 个开放排列的声部（低/中/高），加高通去浑浊
     Timbre compTimbre; compTimbre.wave = Wave::Soft;
     AdsrConfig compEnv; compEnv.attack = 0.010; compEnv.release = 0.10;
-    for (std::size_t i = 0; i < 5; ++i) {
+    const std::size_t compVoices[3] = {0, 2, 4};
+    const double      compPan[3]    = {0.22, 0.50, 0.78};
+    for (int k = 0; k < 3; ++k) {
         Track c;
-        c.notes   = compLine(prog, i);
-        c.timbre  = compTimbre;
-        c.lowpass = 2600.0;
-        c.pan     = 0.12 + 0.19 * static_cast<double>(i);   // 12%..88%
-        c.width   = 0.7;
-        c.offset  = 0.004 * static_cast<double>(i);         // strum
+        c.notes    = compLine(prog, compVoices[k]);
+        c.timbre   = compTimbre;
+        c.highpass = 220.0;    // 低频让给 bass
+        c.lowpass  = 3500.0;
+        c.pan      = compPan[k];
+        c.width    = 0.7;
+        c.offset   = 0.004 * static_cast<double>(k);   // strum
         c.envelope = compEnv;
-        for (auto& n : c.notes) n.gain *= 0.30f;
+        for (auto& n : c.notes) n.gain *= 0.34f;
         song.tracks.push_back(std::move(c));
     }
 

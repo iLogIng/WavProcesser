@@ -300,14 +300,14 @@ inline Song makeKaleidoscope() {
     for (auto& n : counter) n.gain *= 0.55f;
     for (auto& n : arp)     n.gain *= 0.45f;
 
-    Timbre leadTb; leadTb.wave = Wave::Saw;     leadTb.partials = 8;
+    Timbre leadTb; leadTb.wave = Wave::SawSoft; leadTb.partials = 8;
     Timbre cntTb;  cntTb.wave  = Wave::Soft;
     Timbre bassTb; bassTb.wave = Wave::Triangle; bassTb.partials = 6;
     Timbre harmTb; harmTb.wave = Wave::Soft;
     Timbre arpTb;  arpTb.wave  = Wave::Pulse25; arpTb.partials = 8;
 
     Track leadT; leadT.notes = lead; leadT.timbre = leadTb;
-    leadT.highpass = 160.0; leadT.pan = 0.50; leadT.width = 0.5;
+    leadT.lowpass = 5200.0; leadT.pan = 0.50; leadT.width = 0.5;
 
     Track cntT; cntT.notes = counter; cntT.timbre = cntTb;
     cntT.lowpass = 2500.0; cntT.pan = 0.25; cntT.width = 0.4; cntT.offset = 0.012;
@@ -319,7 +319,7 @@ inline Song makeKaleidoscope() {
     harmT.lowpass = 4000.0; harmT.pan = 0.72; harmT.width = 0.6;
 
     Track arpT; arpT.notes = arp; arpT.timbre = arpTb;
-    arpT.highpass = 500.0; arpT.pan = 0.62; arpT.width = 0.7;
+    arpT.lowpass = 6000.0; arpT.pan = 0.62; arpT.width = 0.7;
 
     Song song;
     song.tracks = {leadT, cntT, bassT, harmT, arpT};

@@ -53,6 +53,9 @@ int main(int argc, char* argv[])
     synth.humanize     = 0.006;
     synth.autoGain     = true;
     synth.stereoSpread = 0.30;
+    synth.clipMode     = ClipMode::Lookahead;
+    synth.toneLow      = 180.0;
+    synth.toneLowGain  = 0.6;
     renderSong(kNeonDuskSong, audioData, synth);
 
     std::cout << "seconds = " << audioData.duration() << "\n";
