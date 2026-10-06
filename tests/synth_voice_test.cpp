@@ -365,6 +365,23 @@ int main() {
         check(ratioB < ratioA, "SawSoft rolls off highs faster than Saw");
     }
 
+    // 二阶 biquad：截止以上衰减更陡
+    {
+        auto toneRms = [](synth_detail::Biquad bq, double f) {
+            const int n = 8000;
+            double acc = 0.0;
+            for (int i = 0; i < n; ++i) {
+                const double x = std::sin(2.0 * 3.14159265358979323846 * f * i / 44100.0);
+                const double y = bq.process(x);
+                if (i >= n / 2) acc += y * y;
+            }
+            return std::sqrt(acc / (n / 2));
+        };
+        const synth_detail::Biquad lp = synth_detail::designLowpass(500.0, 0.707, 44100.0);
+        check(toneRms(lp, 200.0) > 0.6,  "biquad lowpass passes below cutoff");
+        check(toneRms(lp, 2000.0) < 0.1, "biquad lowpass attenuates above cutoff");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }

@@ -76,6 +76,48 @@ inline uint32_t hash32(uint32_t x) {
     return x;
 }
 
+// 二阶（RBJ）双二次滤波器
+struct Biquad {
+    double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0;
+    double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+
+    inline double process(double x) {
+        const double y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1; x1 = x; y2 = y1; y1 = y;
+        return y;
+    }
+};
+
+inline Biquad designLowpass(double fc, double q, double rate) {
+    fc = std::min(fc, rate * 0.45);
+    const double w0 = 2.0 * kPi * fc / rate;
+    const double cw = std::cos(w0), sw = std::sin(w0);
+    const double alpha = sw / (2.0 * std::max(0.05, q));
+    const double a0 = 1.0 + alpha;
+    Biquad bq;
+    bq.b0 = (1.0 - cw) / 2.0 / a0;
+    bq.b1 = (1.0 - cw) / a0;
+    bq.b2 = bq.b0;
+    bq.a1 = -2.0 * cw / a0;
+    bq.a2 = (1.0 - alpha) / a0;
+    return bq;
+}
+
+inline Biquad designHighpass(double fc, double q, double rate) {
+    fc = std::min(fc, rate * 0.45);
+    const double w0 = 2.0 * kPi * fc / rate;
+    const double cw = std::cos(w0), sw = std::sin(w0);
+    const double alpha = sw / (2.0 * std::max(0.05, q));
+    const double a0 = 1.0 + alpha;
+    Biquad bq;
+    bq.b0 = (1.0 + cw) / 2.0 / a0;
+    bq.b1 = -(1.0 + cw) / a0;
+    bq.b2 = bq.b0;
+    bq.a1 = -2.0 * cw / a0;
+    bq.a2 = (1.0 - alpha) / a0;
+    return bq;
+}
+
 inline std::vector<Segment> buildSegments(const std::vector<ExNote>& notes,
                                           double rate,
                                           const SynthConfig& cfg,
@@ -178,8 +220,8 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         std::vector<std::vector<float>>     bands;   // 逐音区的带限波表
         std::size_t                         index = 0;
         double                              phase = 0.0;
-        double                              lpCoeff = 0.0, lpZ = 0.0;   // 低通
-        double                              hpCoeff = 0.0, hpZ = 0.0;   // 高通（用低通做差）
+        synth_detail::Biquad                hp, lp;      // 二阶高通/低通
+        double                              hpCut = 0.0, lpCut = 0.0;
     };
 
     std::vector<Player> players;
@@ -200,8 +242,8 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             const int cap = std::max(1, static_cast<int>(std::floor(0.45 * rate / fHigh)));
             p.bands[b] = synth_timbre::buildWavetableCapped(tb, cap);
         }
-        p.lpCoeff = onePoleCoeff(t.lowpass);
-        p.hpCoeff = onePoleCoeff(t.highpass);
+        if (t.lowpass > 0.0)  { p.lp = synth_detail::designLowpass(t.lowpass, t.lowpassQ, rate);   p.lpCut = t.lowpass; }
+        if (t.highpass > 0.0) { p.hp = synth_detail::designHighpass(t.highpass, t.highpassQ, rate); p.hpCut = t.highpass; }
         maxFrames = std::max(maxFrames, frames);
         players.push_back(std::move(p));
     }
@@ -252,15 +294,9 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                 p.phase -= std::floor(p.phase);
             }
 
-            // 逐轨一阶滤波（先高通去浑浊，再低通定亮度）
-            if (p.hpCoeff > 0.0) {
-                p.hpZ += p.hpCoeff * (v - p.hpZ);
-                v -= p.hpZ;
-            }
-            if (p.lpCoeff > 0.0) {
-                p.lpZ += p.lpCoeff * (v - p.lpZ);
-                v = p.lpZ;
-            }
+            // 逐轨二阶滤波（先高通去浑浊，再低通定亮度）
+            if (p.hpCut > 0.0) v = p.hp.process(v);
+            if (p.lpCut > 0.0) v = p.lp.process(v);
 
             const auto& channels = p.track->channels;
             const auto& gains    = p.track->gains;
