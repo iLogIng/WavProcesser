@@ -228,14 +228,19 @@ inline Song makeStillWater() {
     bass.notes = bassLine();
     route(bass, {0, 1}, {0.75f, 0.75f});
 
-    // 铺底：II 起到 V 结束（避开首尾的留白）
-    Track third;
-    third.notes = padLine(0, 8, total - 8);
-    route(third, {0}, {0.40f});
-
-    Track fifth;
-    fifth.notes = padLine(1, 8, total - 8);
-    route(fifth, {1}, {0.40f});
+    // 铺底：三度 + 五度合并为**一条事件化复音轨**（II 起到 V 结束），
+    // 逐事件声像分开——演示"单声部复音 + 逐事件 pan/gain"。
+    Track pad;
+    {
+        std::vector<NoteEvent> e3 = synth_event::eventsFromNotes(padLine(0, 8, total - 8));
+        std::vector<NoteEvent> e5 = synth_event::eventsFromNotes(padLine(1, 8, total - 8));
+        for (auto& e : e3) { e.pan = 0.30; e.gain *= 0.40f; }
+        for (auto& e : e5) { e.pan = 0.70; e.gain *= 0.40f; }
+        pad.events.reserve(e3.size() + e5.size());
+        pad.events.insert(pad.events.end(), e3.begin(), e3.end());
+        pad.events.insert(pad.events.end(), e5.begin(), e5.end());
+        pad.width = 0.8;
+    }
 
     // 高潮（IV，索引 40..56）八度加厚
     Track octave;
@@ -243,7 +248,7 @@ inline Song makeStillWater() {
     route(octave, {0, 1}, {0.35f, 0.35f});
 
     Song song;
-    song.tracks = {lead, bass, third, fifth, octave};
+    song.tracks = {lead, bass, pad, octave};
     return song;
 }
 
