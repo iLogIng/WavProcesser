@@ -40,3 +40,11 @@ enable_testing()
 add_executable(codec_test tests/codec_test.cpp)
 target_link_libraries(codec_test PRIVATE wavcore)
 add_test(NAME codec COMMAND codec_test)
+
+add_executable(envelope_test tests/envelope_test.cpp)
+target_link_libraries(envelope_test PRIVATE wavcore)
+add_test(NAME envelope COMMAND envelope_test)
+
+add_executable(frequency_test tests/frequency_test.cpp)
+target_link_libraries(frequency_test PRIVATE wavcore)
+add_test(NAME frequency COMMAND frequency_test)

@@ -65,6 +65,7 @@ struct ExNote
 {
     Note    note    = kMinNote;
     double  seconds = 0.0;
+    float   gain    = 1.0f;   // 音符力度，默认 1
 };
 
 static inline
