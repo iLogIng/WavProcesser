@@ -1,6 +1,7 @@
 #pragma once
 
 #include "wav/AudioData.hpp"
+#include "synth/Chord.hpp"
 #include "synth/Melody.hpp"
 #include "synth/Note.hpp"
 #include "wav/SampleCodec.hpp"
@@ -188,4 +189,11 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         }
         out.append_frame(frame.data());
     }
+}
+
+// 和弦序列渲染：展开为多声部后交由 renderSong 混音。
+inline void renderSteps(const std::vector<Step>& steps,
+                        AudioDataBuffer& out,
+                        const SynthConfig& cfg) {
+    renderSong(songFromSteps(steps, out.channels()), out, cfg);
 }
