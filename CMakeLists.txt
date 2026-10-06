@@ -48,3 +48,7 @@ add_test(NAME envelope COMMAND envelope_test)
 add_executable(frequency_test tests/frequency_test.cpp)
 target_link_libraries(frequency_test PRIVATE wavcore)
 add_test(NAME frequency COMMAND frequency_test)
+
+add_executable(render_test tests/render_test.cpp)
+target_link_libraries(render_test PRIVATE wavcore)
+add_test(NAME render COMMAND render_test)

@@ -41,30 +41,6 @@ public:
         }
     }
 
-    // [deprecated] 旧的按值写入接口，Stage 3 起由加密合成器取代
-    void push_back(const std::vector<uint64_t>& samples, size_t frames = 1) {
-        for (std::size_t k = 0; k < frames; ++k) {
-            for (const auto& sam : samples) {
-                for (int i = 0; i < bitsPerSample; i += 8) {
-                    bytes.push_back(static_cast<uint8_t>((sam >> i) & 0xFF));
-                }
-            }
-        }
-    }
-
-    void push_back(uint64_t sample, std::size_t frames = 1) {
-        for (std::size_t k = 0; k < frames; ++k) {
-            for (int j = 0; j < channels_; ++j) {
-                for (int i = 0; i < bitsPerSample; i += 8) {
-                    bytes.push_back(static_cast<uint8_t>((sample >> i) & 0xFF));
-                }
-            }
-        }
-    }
-    void push_back(uint64_t sample, double seconds) {
-        push_back(sample, static_cast<std::size_t>(seconds * sampleRate_));
-    }
-
     void push_byte(uint8_t v) {
         bytes.push_back(v);
     }

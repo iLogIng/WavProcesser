@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AudioData.hpp"
+#include "Melody.hpp"
 #include "Note.hpp"
 #include "SampleCodec.hpp"
 
@@ -36,7 +37,44 @@ struct SynthConfig {
 
 namespace synth_detail {
 inline constexpr double kPi = 3.14159265358979323846;
+
+// 单条轨道展开后的时间片段
+struct Segment {
+    uint64_t   start    = 0;
+    uint64_t   end      = 0;
+    double     step     = 0.0;   // 每采样前进的周期数
+    bool       silent   = true;
+    double     noteGain = 1.0;
+    AdsrConfig env;
+};
+
+inline std::vector<Segment> buildSegments(const std::vector<ExNote>& notes,
+                                          double rate,
+                                          const SynthConfig& cfg,
+                                          uint64_t& totalFrames) {
+    std::vector<Segment> segs;
+    double cum = 0.0;
+    for (const auto& n : notes) {
+        const double dur = std::max(0.0, n.seconds);
+        if (dur <= 0.0) continue;
+
+        Segment seg;
+        seg.start = static_cast<uint64_t>(std::llround(cum * rate));
+        cum += dur;
+        seg.end = static_cast<uint64_t>(std::llround(cum * rate));
+
+        const double freq = note_frequency_fast(n.note);
+        seg.silent   = (n.note == Note::Rest) || !(freq > 0.0);
+        seg.step     = freq / rate;
+        seg.noteGain = n.gain;
+        seg.env      = cfg.envelopeFor(dur);
+        segs.push_back(seg);
+    }
+    totalFrames = static_cast<uint64_t>(std::llround(cum * rate));
+    return segs;
 }
+
+} // namespace synth_detail
 
 // 四段 ADSR 求值，t ∈ [0, duration]，返回 [0, 1]
 inline double envelopeAt(double t, double duration, const AdsrConfig& cfg) {
@@ -116,5 +154,80 @@ inline void renderMelody(const std::vector<ExNote>& notes,
             }
             out.append_frame(frame.data());
         }
+    }
+}
+
+// 多轨渲染：每条 Track 独立推进相位与包络，逐帧混音后写入各通道。
+// 支持逐通道独立音高，以及一条轨道扇出到多个通道并带独立增益。
+inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig& cfg) {
+    const std::size_t chans      = out.channels();
+    const std::size_t sampleSize = out.bytesPerSample();
+    if (cfg.sampleRate == 0 || chans == 0 || sampleSize == 0) return;
+
+    const double rate = static_cast<double>(cfg.sampleRate);
+
+    struct Player {
+        const Track*                        track = nullptr;
+        std::vector<synth_detail::Segment>  segs;
+        std::size_t                         index = 0;
+        double                              phase = 0.0;
+    };
+
+    std::vector<Player> players;
+    uint64_t maxFrames = 0;
+    for (const auto& t : song.tracks) {
+        Player p;
+        p.track = &t;
+        uint64_t frames = 0;
+        p.segs = synth_detail::buildSegments(t.notes, rate, cfg, frames);
+        maxFrames = std::max(maxFrames, frames);
+        players.push_back(std::move(p));
+    }
+
+    out.reserve(out.byteSize() + static_cast<std::size_t>(maxFrames) * out.frameSize());
+
+    std::vector<double>  mix(chans, 0.0);
+    std::vector<uint8_t> frame(out.frameSize(), 0);
+
+    for (uint64_t f = 0; f < maxFrames; ++f) {
+        std::fill(mix.begin(), mix.end(), 0.0);
+
+        for (auto& p : players) {
+            const auto& segs = p.segs;
+            while (p.index < segs.size() && segs[p.index].end <= f) ++p.index;
+            if (p.index >= segs.size()) continue;
+
+            const auto& seg = segs[p.index];
+            if (f < seg.start) continue;
+
+            double v = 0.0;
+            if (!seg.silent) {
+                const double dur    = static_cast<double>(seg.end - seg.start) / rate;
+                const double localT = static_cast<double>(f - seg.start) / rate;
+                v = std::sin(2.0 * synth_detail::kPi * p.phase)
+                    * envelopeAt(localT, dur, seg.env) * cfg.amplitude * seg.noteGain;
+                p.phase += seg.step;
+                p.phase -= std::floor(p.phase);
+            }
+
+            const auto& channels = p.track->channels;
+            const auto& gains    = p.track->gains;
+            if (channels.empty()) {
+                for (std::size_t c = 0; c < chans; ++c) mix[c] += v;
+            } else {
+                for (std::size_t k = 0; k < channels.size(); ++k) {
+                    const std::size_t c = channels[k];
+                    if (c >= chans) continue;
+                    const double g = (k < gains.size()) ? gains[k] : 1.0;
+                    mix[c] += v * g;
+                }
+            }
+        }
+
+        for (std::size_t c = 0; c < chans; ++c) {
+            const double v = std::clamp(mix[c], -1.0, 1.0);
+            sample_codec::encode(out.sampleType(), v, frame.data() + c * sampleSize);
+        }
+        out.append_frame(frame.data());
     }
 }

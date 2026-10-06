@@ -10,28 +10,11 @@
 #include "include/AudioData.hpp"
 #include "include/WavParser.hpp"
 #include "include/WavWriter.hpp"
+#include "include/NoteSynth.hpp"
 
-#include "melody/data/after_the_loop.hpp"
+#include "melody/data/after_the_loop_song.hpp"
 
 namespace fs = std::filesystem;
-
-constexpr double kPi = 3.14159265358979323846;
-constexpr uint32_t kSampleRate = 44100;
-
-
-// 线性 ADSR 简化包络，避免音符切换爆音
-double envelope(double t, double duration) {
-    constexpr double kAttack  = 0.005;
-    constexpr double kRelease = 0.05;
-    if (duration <= kAttack + kRelease) {
-        // 短音符：线性三角形
-        const double peak = duration * 0.5;
-        return t < peak ? t / peak : std::max(0.0, (duration - t) / peak);
-    }
-    if (t < kAttack) return t / kAttack;
-    if (t > duration - kRelease) return (duration - t) / kRelease;
-    return 1.0;
-}
 
 int main(int argc, char* argv[])
 {
@@ -63,18 +46,11 @@ int main(int argc, char* argv[])
     WavFile wavFile(riff, std::move(wavFormat));
 
     AudioDataBuffer audioData(SampleType::S16, fmtinfo.channels, fmtinfo.sampleRate);
-    constexpr double kAmplitude = 0.3;
-    for (const auto & note : kAfterTheLoop) {
-        const uint64_t frames = static_cast<uint64_t>(note.seconds * kSampleRate);
-        for (uint64_t i = 0; i < frames; ++i) {
-            const double t = static_cast<double>(i) / kSampleRate;
-            const double value =
-                std::sin(2.0 * kPi * note_frequency_fast(note.note) * t) * envelope(t, note.seconds) * kAmplitude;
-            const int16_t sample =
-                static_cast<int16_t>(std::lround(value * 32767.0));
-            audioData.push_back(sample, uint64_t(1));
-        }
-    }
+
+    SynthConfig synth;
+    synth.sampleRate = fmtinfo.sampleRate;
+    synth.amplitude  = 0.3;
+    renderSong(kAfterTheLoopSong, audioData, synth);
 
     std::cout << "seconds = " << audioData.duration() << "\n";
 
@@ -97,4 +73,3 @@ int main(int argc, char* argv[])
     std::cout << parser.fmtString() << std::endl;
     std::cout << parser.loadAudio().byteSize() << std::endl;
 }
-
