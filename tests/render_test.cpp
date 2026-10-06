@@ -1,5 +1,6 @@
 #include "synth/NoteSynth.hpp"
 #include "wav/SampleCodec.hpp"
+#include "wav/WavModel.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -87,6 +88,93 @@ int main() {
             e += std::fabs(sampleAt(buf, f, 0)) + std::fabs(sampleAt(buf, f, 1));
         }
         check(e == 0.0, "Rest is silent");
+    }
+
+    // renderMelody：单轨铺满所有通道（dual-mono）
+    {
+        AudioDataBuffer buf(SampleType::S16, 2, cfg.sampleRate);
+        const std::vector<ExNote> notes = {{Note::A4, 0.25}, {Note::Rest, 0.25}};
+        renderMelody(notes, buf, cfg);
+
+        check(buf.frames() == static_cast<std::size_t>(0.5 * cfg.sampleRate),
+              "renderMelody frame count");
+
+        bool mono = true;
+        double energy = 0.0;
+        for (std::size_t f = 0; f < buf.frames(); ++f) {
+            const double l = sampleAt(buf, f, 0);
+            const double r = sampleAt(buf, f, 1);
+            if (l != r) mono = false;
+            energy += std::fabs(l);
+        }
+        check(mono, "renderMelody dual-mono");
+        check(energy > 0.0, "renderMelody has signal");
+    }
+
+    // 渲染到非 S16 目标格式
+    {
+        const SampleType targets[] = {SampleType::U8, SampleType::S24, SampleType::S32,
+                                      SampleType::F32, SampleType::F64};
+        for (SampleType t : targets) {
+            Song song;
+            song.channels = 1;
+            Track tk; tk.notes = {{Note::A4, 0.1}}; tk.channels = {0};
+            song.tracks = {tk};
+
+            AudioDataBuffer buf(t, 1, cfg.sampleRate);
+            renderSong(song, buf, cfg);
+
+            check(buf.frames() == 800, "format render frame count");
+            check(buf.byteSize() == 800 * sample_codec::sampleBytes(t), "format render byte size");
+            check(buf.sampleType() == t, "format render type");
+        }
+    }
+
+    // ADSR 边界
+    {
+        AdsrConfig e;
+        check(envelopeAt(0.0, 0.0, e) == 0.0, "adsr zero duration");
+
+        e.attack = 0.1; e.decay = 0.1; e.sustain = 0.5; e.release = 0.1;
+        check(envelopeAt(0.0, 0.15, e) == 0.0, "adsr clamped start");
+        check(envelopeAt(0.15, 0.15, e) == 0.0, "adsr clamped end");
+        for (double tt = 0.0; tt < 0.15; tt += 0.005) {
+            const double v = envelopeAt(tt, 0.15, e);
+            check(v >= 0.0 && v <= 1.0, "adsr bounded");
+        }
+
+        AdsrConfig z; z.sustain = 0.0;
+        check(envelopeAt(0.5, 1.0, z) == 0.0, "adsr sustain zero");
+
+        AdsrConfig na; na.attack = 0.0;
+        check(envelopeAt(0.0, 1.0, na) == 1.0, "adsr zero attack starts at 1");
+    }
+
+    // 空 Song / 零长音符
+    {
+        AudioDataBuffer buf(SampleType::S16, 2, cfg.sampleRate);
+        Song empty; empty.channels = 2;
+        renderSong(empty, buf, cfg);
+        check(buf.frames() == 0, "empty song zero frames");
+
+        Song song; song.channels = 2;
+        Track t; t.notes = {{Note::A4, 0.0}, {Note::A4, 0.1}}; t.channels = {0};
+        song.tracks = {t};
+        AudioDataBuffer b2(SampleType::S16, 2, cfg.sampleRate);
+        renderSong(song, b2, cfg);
+        check(b2.frames() == 800, "zero-length note skipped");
+    }
+
+    // WavFormat API
+    {
+        FmtInfoBlock good{1, 2, 8000, 0, 4, 16};
+        WavFormat wf(good);
+        check(wf.isPcm(), "isPcm true");
+        check(wf.isValidFmt(), "isValidFmt true");
+
+        FmtInfoBlock bad{1, 2, 8000, 0, 3, 16};
+        WavFormat wf2(bad);
+        check(!wf2.isValidFmt(), "isValidFmt false on bad blockAlign");
     }
 
     if (g_failures == 0) {
