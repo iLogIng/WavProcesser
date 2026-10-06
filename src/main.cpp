@@ -12,7 +12,7 @@
 #include "wav/WavWriter.hpp"
 #include "synth/NoteSynth.hpp"
 
-#include "melody/data/after_the_loop_song.hpp"
+#include "melodies/melodies.hpp"
 
 namespace fs = std::filesystem;
 

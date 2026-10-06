@@ -1,6 +1,7 @@
-#include "../include/Note.hpp"
+#pragma once
+#include "synth/Note.hpp"
 
-constexpr ExNote kMelody[] = {
+inline constexpr ExNote kMelody[] = {
     {Note::C5, 0.5}, // C5
     {Note::D5, 0.5}, // D5
     {Note::E5, 0.5}, // E5

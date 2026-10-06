@@ -21,7 +21,8 @@ ctest --test-dir build --output-on-failure
   - 多条 `Track` 指向不同通道 → **逐通道独立音高**；
   - 一条 `Track` 扇出到多个通道并给不同 `gains` → **逐通道音量/声像**。
 - 合成采用相位累加器，逐帧混音后按目标格式（U8/S16/S24/S32/F32/F64）编码写入。
-- 示例：`melody/data/after_the_loop_song.hpp`（主旋律 + 卡农式对位 + 低音，三轨）。
+- 示例：`melodies/after_the_loop_song.hpp`（主旋律 + 卡农式对位 + 低音，三轨），
+  由 `melodies/melodies.hpp` 统一汇总。
 
 ```
 WAV 文件格式
