@@ -50,7 +50,7 @@ int main(int argc, char* argv[])
     SynthConfig synth;
     synth.sampleRate = fmtinfo.sampleRate;
     synth.amplitude  = 0.3;
-    renderSong(kAfterTheLoopSong, audioData, synth);
+    renderSong(kSubjectAndAnswerSong, audioData, synth);
 
     std::cout << "seconds = " << audioData.duration() << "\n";
 
