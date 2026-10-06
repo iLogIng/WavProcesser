@@ -26,7 +26,7 @@ public:
     WavFormat(const FmtInfoBlock& fmt) {
         format.baseFmt = fmt;
         format.baseFmt.blockAlign = fmt.channels * fmt.bitsPerSample / 8;
-        format.baseFmt.bytesPerSec = fmt.blockAlign * fmt.sampleRate;
+        format.baseFmt.bytesPerSec = format.baseFmt.blockAlign * fmt.sampleRate;
         extensible = false;
     }
 

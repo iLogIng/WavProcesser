@@ -172,9 +172,17 @@ int main() {
         check(wf.isPcm(), "isPcm true");
         check(wf.isValidFmt(), "isValidFmt true");
 
-        FmtInfoBlock bad{1, 2, 8000, 0, 3, 16};
-        WavFormat wf2(bad);
-        check(!wf2.isValidFmt(), "isValidFmt false on bad blockAlign");
+        // 入参未提供 blockAlign/bytesPerSec 时应由 channels/bits/sampleRate 推导
+        FmtInfoBlock zero{1, 2, 8000, 0, 0, 16};
+        WavFormat wf2(zero);
+        check(wf2.fmt().blockAlign == 4, "derived blockAlign");
+        check(wf2.fmt().bytesPerSec == 32000, "derived bytesPerSec");
+        check(wf2.isValidFmt(), "derived fmt valid");
+
+        // 直接篡改后 isValidFmt 应能识别不一致
+        WavFormat wf3(good);
+        wf3.fmt().blockAlign = 3;
+        check(!wf3.isValidFmt(), "isValidFmt false on inconsistent fmt");
     }
 
     if (g_failures == 0) {
