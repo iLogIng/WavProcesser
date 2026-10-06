@@ -84,7 +84,7 @@ inline std::vector<Partial> partialsFor(const Timbre& t) {
 } // namespace detail
 
 // 生成一个周期的波表（长度为 size+1，末元素等于首元素，便于插值）
-inline std::vector<float> buildWavetable(const Timbre& t, std::size_t size = 2048) {
+inline std::vector<float> buildWavetable(const Timbre& t, std::size_t size = 4096) {
     const std::vector<Partial> ps = detail::partialsFor(t);
     std::vector<float> table(size + 1, 0.0f);
 
@@ -105,14 +105,29 @@ inline std::vector<float> buildWavetable(const Timbre& t, std::size_t size = 204
 }
 
 // 读取波表：phase ∈ [0,1)
+// 用 Catmull-Rom 三次插值，比线性插值更少高音毛刺
 inline float wavetableRead(const std::vector<float>& table, double phase) {
-    const std::size_t size = table.size() - 1;
+    const std::size_t size = table.size() - 1;   // 有效点数（末元素为 guard）
     if (size == 0) return 0.0f;
+
     double x = phase * static_cast<double>(size);
     if (x < 0.0) x = 0.0;
-    const std::size_t i = static_cast<std::size_t>(x);
-    const double frac = x - static_cast<double>(i);
-    return static_cast<float>((1.0 - frac) * table[i] + frac * table[i + 1]);
+    const std::size_t i = static_cast<std::size_t>(x) % size;
+    const double f = x - std::floor(x);
+
+    const auto at = [&](std::size_t idx) -> double {
+        return table[idx % size];
+    };
+    const double x0 = at(i + size - 1);
+    const double x1 = at(i);
+    const double x2 = at(i + 1);
+    const double x3 = at(i + 2);
+
+    const double a0 = -0.5 * x0 + 1.5 * x1 - 1.5 * x2 + 0.5 * x3;
+    const double a1 =        x0 - 2.5 * x1 + 2.0 * x2 - 0.5 * x3;
+    const double a2 = -0.5 * x0            + 0.5 * x2;
+    const double a3 =        x1;
+    return static_cast<float>(((a0 * f + a1) * f + a2) * f + a3);
 }
 
 } // namespace synth_timbre
