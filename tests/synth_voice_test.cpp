@@ -177,6 +177,40 @@ int main() {
         check(rmsOf(renderOne(loHp)) < 0.7 * rmsOf(renderOne(lo)), "highpass attenuates lows");
     }
 
+    // 等功率声像与宽度
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 44100;
+        cfg.amplitude = 0.5;
+
+        auto rmsLR = [](const AudioDataBuffer& b, double& l, double& r) {
+            l = 0.0; r = 0.0; std::size_t n = 0;
+            for (std::size_t f = 0; f < b.frames(); ++f) {
+                const std::size_t base = f * b.channels();
+                const double vl = sample_codec::decode(b.sampleType(), b.data() + base * b.bytesPerSample());
+                double vr = 0.0;
+                if (b.channels() > 1) {
+                    vr = sample_codec::decode(b.sampleType(), b.data() + (base + 1) * b.bytesPerSample());
+                }
+                l += vl * vl; r += vr * vr; ++n;
+            }
+            if (n) { l = std::sqrt(l / n); r = std::sqrt(r / n); }
+        };
+        auto renderPan = [&](double pan, double width) {
+            Track t; t.notes = {{Note::A4, 0.4}}; t.pan = pan; t.width = width;
+            Song s; s.tracks = {t};
+            AudioDataBuffer buf(SampleType::S16, 2, cfg.sampleRate);
+            renderSong(s, buf, cfg);
+            return buf;
+        };
+
+        double l = 0.0, r = 0.0;
+        rmsLR(renderPan(0.0, 1.0), l, r); check(l > 0.1 && r < 0.02, "pan hard left");
+        rmsLR(renderPan(1.0, 1.0), l, r); check(r > 0.1 && l < 0.02, "pan hard right");
+        rmsLR(renderPan(0.5, 1.0), l, r); check(std::fabs(l - r) < 0.02, "pan center balanced");
+        rmsLR(renderPan(0.0, 0.0), l, r); check(std::fabs(l - r) < 0.02, "width 0 collapses to mono");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }

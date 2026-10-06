@@ -207,7 +207,18 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             const auto& channels = p.track->channels;
             const auto& gains    = p.track->gains;
             if (channels.empty()) {
-                for (std::size_t c = 0; c < chans; ++c) mix[c] += v;
+                if (chans == 1) {
+                    mix[0] += v;
+                } else {
+                    const double ang = p.track->pan * (synth_detail::kPi * 0.5);
+                    const double l0 = std::cos(ang), r0 = std::sin(ang);
+                    const double mid = 0.5 * (l0 + r0), side = 0.5 * (l0 - r0);
+                    const double l = mid + p.track->width * side;
+                    const double r = mid - p.track->width * side;
+                    mix[0] += v * l;
+                    mix[1] += v * r;
+                    for (std::size_t c = 2; c < chans; ++c) mix[c] += v * 0.5 * (l + r);
+                }
             } else {
                 for (std::size_t k = 0; k < channels.size(); ++k) {
                     const std::size_t c = channels[k];
