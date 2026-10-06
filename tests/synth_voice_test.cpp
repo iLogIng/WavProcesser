@@ -279,6 +279,36 @@ int main() {
         check(peakOf(renderAG(true)) <= 1.0, "autoGain output bounded");
     }
 
+    // 立体声纵深（Haas）：居中信号被解相关，L≠R
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 8000;
+        cfg.amplitude = 0.5;
+
+        auto renderSpread = [&](double spread) {
+            Track t; t.notes = {{Note::A4, 0.5}};   // pan=0.5, width=1 -> 居中
+            Song s; s.tracks = {t};
+            AudioDataBuffer buf(SampleType::S16, 2, cfg.sampleRate);
+            SynthConfig c = cfg; c.stereoSpread = spread;
+            renderSong(s, buf, c);
+            return buf;
+        };
+        auto sumLR = [](const AudioDataBuffer& b) {
+            const std::size_t ss = b.bytesPerSample();
+            double d = 0.0;
+            for (std::size_t f = 0; f < b.frames(); ++f) {
+                const std::size_t base = f * b.channels() * ss;
+                const double l = sample_codec::decode(b.sampleType(), b.data() + base);
+                const double r = sample_codec::decode(b.sampleType(), b.data() + base + ss);
+                d += std::fabs(l - r);
+            }
+            return d;
+        };
+
+        check(sumLR(renderSpread(0.0)) < 1e-6, "no spread keeps L==R");
+        check(sumLR(renderSpread(0.8)) > 1.0, "Haas spread decorrelates L/R");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }

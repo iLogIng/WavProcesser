@@ -26,6 +26,8 @@ struct SynthConfig {
     double     humanize            = 0.0;     // 秒；每音符起点抖动上限（0=关）
     bool       autoGain            = false;   // 按并发声部数平滑压缩，给混音留 headroom
     double     autoGainTau         = 0.05;    // 自动增益平滑时间常数（秒）
+    double     stereoSpread        = 0.0;     // 立体声纵深：对 S 分量加 Haas 延迟（0=关）
+    double     stereoDelayMs       = 8.0;     // Haas 延迟（毫秒）
 
     AdsrConfig envelopeFor(double duration) const {
         AdsrConfig e = envelope;
@@ -202,6 +204,14 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         : 0.0;
     double agState = 1.0;
 
+    // 立体声纵深：对 S 分量加 Haas 延迟
+    std::vector<double> sDelay;
+    std::size_t sIdx = 0;
+    if (cfg.stereoSpread > 0.0 && chans >= 2) {
+        const std::size_t n = static_cast<std::size_t>(std::max(1.0, std::round(cfg.stereoDelayMs * rate / 1000.0)));
+        sDelay.assign(n, 0.0);
+    }
+
     for (uint64_t f = 0; f < maxFrames; ++f) {
         std::fill(mix.begin(), mix.end(), 0.0);
         int active = 0;
@@ -264,6 +274,16 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             const double target = 1.0 / std::sqrt(static_cast<double>(std::max(1, active)));
             agState += agCoeff * (target - agState);
             for (auto& m : mix) m *= agState;
+        }
+
+        if (!sDelay.empty()) {
+            const double x = 0.5 * (mix[0] + mix[1]);
+            const double delayed = sDelay[sIdx];
+            sDelay[sIdx] = x;
+            sIdx = (sIdx + 1) % sDelay.size();
+            const double side = (x - delayed) * 0.5 * cfg.stereoSpread;
+            mix[0] += side;
+            mix[1] -= side;
         }
 
         for (std::size_t c = 0; c < chans; ++c) {
