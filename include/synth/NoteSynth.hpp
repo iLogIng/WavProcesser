@@ -34,6 +34,8 @@ struct SynthConfig {
     double     stereoDelayMs       = 8.0;     // Haas 延迟（毫秒）
     double     toneHigh            = 8000.0;  // Hz；总线高频搁架拐点（0=关）
     double     toneHighGain        = 0.7;     // 搁架高频增益（1=不变，0.7≈高频降 ~3dB）
+    double     toneLow             = 0.0;     // Hz；总线低频搁架拐点（0=关）
+    double     toneLowGain         = 1.0;     // 搁架低频增益（1=不变，0.6≈低频降 ~4dB）
     bool       dcBlock             = true;    // 总线上 ~20Hz 高通，去直流/隆隆
 
     AdsrConfig envelopeFor(double duration) const {
@@ -273,7 +275,8 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
     // 总线音色：DC 阻断（20Hz 高通）+ 高频搁架
     const double dcCoeff   = cfg.dcBlock ? onePoleCoeff(20.0) : 0.0;
     const double toneCoeff = cfg.toneHigh > 0.0 ? onePoleCoeff(cfg.toneHigh) : 0.0;
-    std::vector<double> dcZ(chans, 0.0), toneZ(chans, 0.0);
+    const double lowCoeff  = cfg.toneLow > 0.0 ? onePoleCoeff(cfg.toneLow) : 0.0;
+    std::vector<double> dcZ(chans, 0.0), toneZ(chans, 0.0), lowZ(chans, 0.0);
 
     // 前瞻限幅状态
     const std::size_t look = static_cast<std::size_t>(std::max(1.0, std::round(0.005 * rate)));
@@ -362,6 +365,10 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             if (toneCoeff > 0.0) {
                 toneZ[c] += toneCoeff * (x - toneZ[c]);
                 x = toneZ[c] + cfg.toneHighGain * (x - toneZ[c]);
+            }
+            if (lowCoeff > 0.0) {
+                lowZ[c] += lowCoeff * (x - lowZ[c]);
+                x = cfg.toneLowGain * lowZ[c] + (x - lowZ[c]);
             }
             mix[c] = x;
         }

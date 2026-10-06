@@ -412,6 +412,35 @@ int main() {
         check(peakOf(renderL(ClipMode::SoftClip)) <= 1.0, "soft-clip mode still available");
     }
 
+    // 总线低频搁架：增益越低，低频越少
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 8000;
+        cfg.amplitude = 0.5;
+        cfg.toneHigh = 0.0;    // 隔离低频搁架
+        cfg.dcBlock = false;
+
+        auto renderLow = [&](double gain) {
+            Track t; t.notes = {{Note::A2, 0.4}};
+            Song s; s.tracks = {t};
+            AudioDataBuffer buf(SampleType::S16, 1, cfg.sampleRate);
+            SynthConfig c = cfg; c.toneLow = 200.0; c.toneLowGain = gain;
+            renderSong(s, buf, c);
+            return buf;
+        };
+        auto rms = [](const AudioDataBuffer& b) {
+            const std::size_t ss = b.bytesPerSample();
+            double acc = 0.0; std::size_t n = 0;
+            for (std::size_t off = 0; off + ss <= b.byteSize(); off += ss) {
+                const double v = sample_codec::decode(b.sampleType(), b.data() + off);
+                acc += v * v; ++n;
+            }
+            return n ? std::sqrt(acc / static_cast<double>(n)) : 0.0;
+        };
+
+        check(rms(renderLow(0.5)) < rms(renderLow(1.0)), "low-shelf reduces low frequency content");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }
