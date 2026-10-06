@@ -250,6 +250,42 @@ static void testUnsupportedAndErrors() {
     }
 }
 
+static void testRiffValidation() {
+    auto expectParseThrow = [](std::vector<uint8_t> bytes, const char* msg) {
+        MemoryStream ms(std::move(bytes));
+        WavParser p(ms);
+        bool threw = false;
+        try { p.parse(); } catch (const std::runtime_error&) { threw = true; }
+        check(threw, msg);
+    };
+
+    {
+        std::vector<uint8_t> bytes = makeWav(1, 1, 8000, 16, {0x00, 0x00});
+        bytes[0] = 'X';
+        expectParseThrow(std::move(bytes), "bad RIFF id throws");
+    }
+    {
+        std::vector<uint8_t> bytes = makeWav(1, 1, 8000, 16, {0x00, 0x00});
+        bytes[8] = 'X';
+        expectParseThrow(std::move(bytes), "bad WAVE id throws");
+    }
+    {
+        std::vector<uint8_t> bytes = {'R', 'I', 'F', 'F'};
+        expectParseThrow(std::move(bytes), "short RIFF throws");
+    }
+    // 末尾残留不足一个 chunk 头时，不应解析出伪造 chunk
+    {
+        std::vector<uint8_t> bytes = makeWav(1, 1, 8000, 16, {0x00, 0x00, 0x00, 0x00});
+        bytes.push_back(0x01);
+        bytes.push_back(0x02);
+        bytes.push_back(0x03);
+        MemoryStream ms(bytes);
+        WavParser p(ms);
+        p.parse();
+        check(p.wavFile().chunkEntities().size() == 2, "trailing short bytes add no chunk");
+    }
+}
+
 static void testSampleTypes() {
     // 24bit 负数符号扩展
     {
@@ -304,6 +340,7 @@ int main() {
     testRealSamples();
     testOddChunkPadding();
     testUnsupportedAndErrors();
+    testRiffValidation();
     testSampleTypes();
 
     if (g_failures == 0) {

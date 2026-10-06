@@ -20,7 +20,12 @@ private:
 
     void parseRIFF()
     {
-        stream.read(reinterpret_cast<char*>(&file.RIFF()), sizeof(RiffHeader));
+        RiffHeader& riff = file.RIFF();
+        if (stream.read(reinterpret_cast<char*>(&riff), sizeof(riff)) != sizeof(riff)
+            || riff.riff_id != ChunkID::kRiff
+            || riff.wave_id != ChunkID::kWave) {
+            throw std::runtime_error("not a RIFF/WAVE file");
+        }
     }
     void parseFmtChunk(size_t offset, const ChunkHeader& chead)
     {
@@ -100,7 +105,7 @@ public:
         parseRIFF();
         ChunkHeader chead;
         size_t offset = stream.tellg();
-        while (stream.read(reinterpret_cast<char*>(&chead), sizeof(chead))) {
+        while (stream.read(reinterpret_cast<char*>(&chead), sizeof(chead)) == sizeof(chead)) {
             if (chead.id == ChunkID::kFmt) {
                 // fmt
                 parseFmtChunk(offset, chead);
