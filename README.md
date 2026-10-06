@@ -12,6 +12,17 @@ ctest --test-dir build --output-on-failure
 
 默认运行生成 `output.wav`；`./build/WavProcesser <file.wav>` 解析并打印格式信息。
 
+## 目录结构
+
+```
+include/wav/     WAV I/O（头文件库）
+include/synth/   音符合成
+src/main.cpp     命令行入口
+melodies/        旋律与多轨示例
+tests/           测试；tests/data/ 为解析测试用的样例 WAV
+local/           本地忽略资产（不入库）
+```
+
 ## 合成与多轨模型
 
 - `SynthConfig` / `AdsrConfig`：可配置 ADSR 包络（attack/decay/sustain/release），
@@ -52,7 +63,7 @@ WAV 文件格式
 4B   数据段大小                      N * blockAlign
 
 44B + (2 + 4 + 16B)
-``````
+```
 
 
 

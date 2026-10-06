@@ -1,4 +1,3 @@
-// melody/between_the_bytes.hpp
 #pragma once
 #include "synth/Note.hpp"
 #include <vector>

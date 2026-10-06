@@ -17,9 +17,7 @@ endif()
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# 头文件核心库（header-only）
-# 工程根目录与 include 目录都要加入搜索路径：main.cpp 以 "include/..." 引用，
-# 而头文件之间以 "Fourcc.hpp" 这类同目录相对路径互相引用。
+# header-only 核心库；root 用于 melodies/…，include 用于 wav/…、synth/…
 add_library(wavcore INTERFACE)
 target_include_directories(wavcore INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -29,10 +27,8 @@ target_compile_options(wavcore INTERFACE
     $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra;-Werror>
 )
 
-find_package(Threads REQUIRED)
-
 add_executable(WavProcesser src/main.cpp)
-target_link_libraries(WavProcesser PRIVATE wavcore Threads::Threads)
+target_link_libraries(WavProcesser PRIVATE wavcore)
 
 # 测试
 enable_testing()
