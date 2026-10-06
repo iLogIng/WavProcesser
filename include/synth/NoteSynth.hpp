@@ -64,6 +64,7 @@ struct Segment {
     double     step     = 0.0;   // 每采样前进的周期数
     bool       silent   = true;
     double     noteGain = 1.0;
+    int        band     = 0;     // 音区（八度），用于选择带限波表
     AdsrConfig env;
 };
 
@@ -105,6 +106,7 @@ inline std::vector<Segment> buildSegments(const std::vector<ExNote>& notes,
         seg.silent   = (n.note == Note::Rest) || !(freq > 0.0);
         seg.step     = freq / rate;
         seg.noteGain = n.gain;
+        seg.band     = seg.silent ? 0 : std::min(9, static_cast<int>(n.note) / 12);
         seg.env      = effectiveEnvelope(cfg, envOverride, dur);
         segs.push_back(seg);
     }
@@ -170,7 +172,7 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
     struct Player {
         const Track*                        track = nullptr;
         std::vector<synth_detail::Segment>  segs;
-        std::vector<float>                  table;   // 该声部的波表
+        std::vector<std::vector<float>>     bands;   // 逐音区的带限波表
         std::size_t                         index = 0;
         double                              phase = 0.0;
         double                              lpCoeff = 0.0, lpZ = 0.0;   // 低通
@@ -187,7 +189,14 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         p.segs = synth_detail::buildSegments(t.notes, rate, cfg, t.envelope,
                                              t.offset, cfg.humanize,
                                              static_cast<uint32_t>(ti), frames);
-        p.table = synth_timbre::buildWavetable(t.timbre ? *t.timbre : cfg.timbre);
+        // 逐八度带限波表：谐波上限取 0.45·rate / 该八度最高音
+        const Timbre tb = t.timbre ? *t.timbre : cfg.timbre;
+        p.bands.resize(10);
+        for (int b = 0; b < 10; ++b) {
+            const double fHigh = 440.0 * std::pow(2.0, (12.0 * b + 11.0 - 69.0) / 12.0);
+            const int cap = std::max(1, static_cast<int>(std::floor(0.45 * rate / fHigh)));
+            p.bands[b] = synth_timbre::buildWavetableCapped(tb, cap);
+        }
         p.lpCoeff = onePoleCoeff(t.lowpass);
         p.hpCoeff = onePoleCoeff(t.highpass);
         maxFrames = std::max(maxFrames, frames);
@@ -229,7 +238,7 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                 ++active;
                 const double dur    = static_cast<double>(seg.end - seg.start) / rate;
                 const double localT = static_cast<double>(f - seg.start) / rate;
-                v = synth_timbre::wavetableRead(p.table, p.phase)
+                v = synth_timbre::wavetableRead(p.bands[seg.band], p.phase)
                     * envelopeAt(localT, dur, seg.env) * cfg.amplitude * seg.noteGain;
                 p.phase += seg.step;
                 p.phase -= std::floor(p.phase);

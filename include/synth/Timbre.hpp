@@ -83,9 +83,9 @@ inline std::vector<Partial> partialsFor(const Timbre& t) {
 
 } // namespace detail
 
-// 生成一个周期的波表（长度为 size+1，末元素等于首元素，便于插值）
-inline std::vector<float> buildWavetable(const Timbre& t, std::size_t size = 4096) {
-    const std::vector<Partial> ps = detail::partialsFor(t);
+// 由给定分音生成一个周期的波表（长度 size+1，末元素等于首元素，便于插值）
+inline std::vector<float> buildFromPartials(std::vector<Partial> ps, std::size_t size = 4096) {
+    if (ps.empty()) ps.push_back({1.0, 1.0f});
     std::vector<float> table(size + 1, 0.0f);
 
     double maxAbs = 0.0;
@@ -102,6 +102,20 @@ inline std::vector<float> buildWavetable(const Timbre& t, std::size_t size = 409
     }
     table[size] = table[0];
     return table;
+}
+
+inline std::vector<float> buildWavetable(const Timbre& t, std::size_t size = 4096) {
+    return buildFromPartials(detail::partialsFor(t), size);
+}
+
+// 带限波表：丢弃高于 maxPartial 的谐波（用于高音区避免 alias）
+inline std::vector<float> buildWavetableCapped(const Timbre& t, int maxPartial, std::size_t size = 4096) {
+    std::vector<Partial> ps = detail::partialsFor(t);
+    const double cap = static_cast<double>(std::max(1, maxPartial)) + 1e-9;
+    ps.erase(std::remove_if(ps.begin(), ps.end(),
+                            [cap](const Partial& p) { return p.ratio > cap; }),
+             ps.end());
+    return buildFromPartials(ps, size);
 }
 
 // 读取波表：phase ∈ [0,1)

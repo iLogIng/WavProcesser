@@ -309,6 +309,20 @@ int main() {
         check(sumLR(renderSpread(0.8)) > 1.0, "Haas spread decorrelates L/R");
     }
 
+    // 逐八度带限：超过上限的谐波被去除
+    {
+        Timbre saw;
+        saw.wave = Wave::Saw;
+        saw.partials = 16;
+
+        const std::vector<float> hi = synth_timbre::buildWavetableCapped(saw, 5);
+        check(harmonicMag(hi, 5) > 0.01, "band-limit keeps up to the cap");
+        check(harmonicMag(hi, 6) < 0.005, "band-limit drops harmonics above the cap");
+
+        const std::vector<float> full = synth_timbre::buildWavetableCapped(saw, 16);
+        check(harmonicMag(full, 12) > 0.001, "wide cap keeps high harmonics");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }
