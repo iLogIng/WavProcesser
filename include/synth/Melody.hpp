@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <vector>
 
-// 一条独立声部：拥有自己的音符序列，可路由到一个或多个通道。
-// 路由到多个通道并给不同增益即可实现逐通道音量/声像（A 语义）；
-// 多条 Track 指向不同通道即可实现逐通道独立音高（B 语义）。
+// 一条独立声部：拥有自己的音符序列，可路由到一个或多个通道
+// 路由到多个通道并给不同增益即可实现逐通道音量/声像
+// 多条 Track 指向不同通道即可实现逐通道独立音高
 struct Track {
     std::vector<uint16_t> channels = {};   // 输出通道；空 = 全部通道
     std::vector<float>    gains    = {};   // 与 channels 一一对应；缺省为 1.0
@@ -16,8 +16,7 @@ struct Track {
 
 // 多轨乐曲
 struct Song {
-    uint16_t           channels = 2;
-    std::vector<Track> tracks   = {};
+    std::vector<Track> tracks = {};
 };
 
 // 把单条旋律铺到所有通道
@@ -33,7 +32,6 @@ inline Track monoToAll(const std::vector<ExNote>& notes, uint16_t channels, floa
 
 inline Song songFromMelody(const std::vector<ExNote>& notes, uint16_t channels = 2) {
     Song s;
-    s.channels = channels;
     s.tracks.push_back(monoToAll(notes, channels));
     return s;
 }

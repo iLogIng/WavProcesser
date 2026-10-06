@@ -30,7 +30,6 @@ int main() {
     cfg.amplitude  = 0.5;
 
     Song song;
-    song.channels = 2;
     Track a; a.notes = {{Note::A4, 0.2}, {Note::C5, 0.2}, {Note::Rest, 0.1}}; a.channels = {0, 1};
     Track b; b.notes = {{Note::A3, 0.4}}; b.channels = {1};
     song.tracks = {a, b};

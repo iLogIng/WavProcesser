@@ -34,13 +34,12 @@ inline std::vector<ExNote> delayed(const std::vector<ExNote>& seq, double second
 
 } // namespace dusk_song
 
-// 三声部示例，演示 B 模型（逐通道独立音高）以及 A 兼容（一条轨道扇出多通道、逐通道增益）：
-//   lead    —— 主旋律，扇出双声道、左右增益略异（A）           → ch0 + ch1
-//   counter —— 上方五度、延后半拍的卡农式对位（B：独立音高/节奏）→ ch0
-//   bass    —— 主旋律低两个八度（B：独立音高）                 → ch1
+// 三声部示例：
+//   lead    —— 主旋律，同时输出到 ch0/ch1，左右增益略异
+//   counter —— 主旋律上方五度、延后半拍的卡农式对位，输出到 ch0
+//   bass    —— 主旋律低两个八度，输出到 ch1
 inline const Song kAfterTheLoopSong = []{
     Song song;
-    song.channels = 2;
 
     Track lead;
     lead.notes    = kAfterTheLoop;

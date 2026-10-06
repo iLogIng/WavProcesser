@@ -26,10 +26,9 @@ int main() {
     cfg.sampleRate = 8000;
     cfg.amplitude  = 0.5;
 
-    // A 兼容：一条轨道扇出到双声道、逐通道增益不同 -> 右声道应为左声道的 0.5 倍
+    // 一条轨道扇出到双声道、逐通道增益不同 -> 右声道应为左声道的 0.5 倍
     {
         Song song;
-        song.channels = 2;
         Track t;
         t.notes    = {{Note::A4, 0.25}, {Note::A4, 0.25}};
         t.channels = {0, 1};
@@ -50,10 +49,9 @@ int main() {
         check(maxdiff < 0.01, "A per-channel gain ratio");
     }
 
-    // B：两条轨道分别指向不同通道、不同音高 -> 两通道内容不同且都有信号
+    // 两条轨道分别指向不同通道、不同音高 -> 两通道内容不同且都有信号
     {
         Song song;
-        song.channels = 2;
         Track a; a.notes = {{Note::A4, 0.5}}; a.channels = {0}; a.gains = {1.0f};
         Track b; b.notes = {{Note::A3, 0.5}}; b.channels = {1}; b.gains = {1.0f};
         song.tracks = {a, b};
@@ -76,7 +74,6 @@ int main() {
     // Rest 静音
     {
         Song song;
-        song.channels = 2;
         Track t; t.notes = {{Note::Rest, 0.1}}; t.channels = {0, 1};
         song.tracks = {t};
 
@@ -117,7 +114,6 @@ int main() {
                                       SampleType::F32, SampleType::F64};
         for (SampleType t : targets) {
             Song song;
-            song.channels = 1;
             Track tk; tk.notes = {{Note::A4, 0.1}}; tk.channels = {0};
             song.tracks = {tk};
 
@@ -153,11 +149,11 @@ int main() {
     // 空 Song / 零长音符
     {
         AudioDataBuffer buf(SampleType::S16, 2, cfg.sampleRate);
-        Song empty; empty.channels = 2;
+        Song empty;
         renderSong(empty, buf, cfg);
         check(buf.frames() == 0, "empty song zero frames");
 
-        Song song; song.channels = 2;
+        Song song;
         Track t; t.notes = {{Note::A4, 0.0}, {Note::A4, 0.1}}; t.channels = {0};
         song.tracks = {t};
         AudioDataBuffer b2(SampleType::S16, 2, cfg.sampleRate);
