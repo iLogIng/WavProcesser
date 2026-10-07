@@ -37,7 +37,8 @@ local/           本地忽略资产（不入库）
 - 总线处理：`humanize` 抖动、`autoGain` 自动增益、`stereoSpread`（Haas 纵深）、
   高低频搁架 `toneHigh`/`toneLow`、DC 阻断、`bus` 效果链，以及削峰模式
   `clipMode`（`Hard`/`SoftClip`/`Lookahead`）。
-- 示例由 `melodies/melodies.hpp` 统一汇总（含《静水》原版与其钢琴版 `still_water_piano`）。
+- 示例由 `melodies/melodies.hpp` 统一汇总（含《静水》原版及其钢琴版 `still_water_piano`、
+  弦乐版 `still_water_violin`）。
 
 ### 和弦
 
@@ -84,6 +85,8 @@ track.events = {a, b};              // 同一轨内同时发声（复音）
   逐分音 Nyquist 剔除 + 幅度归一化）。
 - `unison` / `detuneCents`：齐奏失谐副本，制造厚度。
 - `noise` / `noiseColor`：噪声层（`White`/`Pink`/`Brown`）。
+- `vibratoHz` / `vibratoCents` / `vibratoDelay`：音高颤音（LFO，延迟后渐入），
+  弦乐/人声常用。
 - `spectralDecay` / `spectralDecayTime`：谱演化简写，高次随时间更快衰减
   `P_r(t) = exp(-(t/τ0)·(r^d − 1))`（基频 r=1 不受影响）。
 - `Partial.env`：逐分音 ADSR，与音符级包络**相乘**（音符级管轮廓，分音级管音色演化）。
