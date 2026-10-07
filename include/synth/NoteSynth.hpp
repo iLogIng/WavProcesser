@@ -2,6 +2,7 @@
 
 #include "wav/AudioData.hpp"
 #include "synth/Chord.hpp"
+#include "synth/Effect.hpp"
 #include "synth/Envelope.hpp"
 #include "synth/Melody.hpp"
 #include "synth/Note.hpp"
@@ -38,6 +39,7 @@ struct SynthConfig {
     double     toneLow             = 0.0;     // Hz；总线低频搁架拐点（0=关）
     double     toneLowGain         = 1.0;     // 搁架低频增益（1=不变，0.6≈低频降 ~4dB）
     bool       dcBlock             = true;    // 总线上 ~20Hz 高通，去直流/隆隆
+    std::vector<Effect> bus        = {};      // 总线效果链（send/return 并联）
 
     AdsrConfig envelopeFor(double duration) const {
         AdsrConfig e = envelope;
@@ -365,7 +367,20 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         voices.push_back(std::move(vp));
     }
 
-    out.reserve(out.byteSize() + static_cast<std::size_t>(maxFrames) * out.frameSize());
+    // 总线效果（send/return 并联）：按各效果尾音长度延长输出
+    std::vector<EffectProcessor> effects;
+    effects.reserve(cfg.bus.size());
+    double tailSec = 0.0;
+    for (const auto& e : cfg.bus) {
+        EffectProcessor pe; pe.init(rate, e);
+        tailSec = std::max(tailSec, pe.tailSeconds());
+        effects.push_back(std::move(pe));
+    }
+    tailSec = std::min(tailSec, 60.0);
+    const uint64_t totalFrames = maxFrames + static_cast<uint64_t>(std::llround(tailSec * rate));
+    std::vector<std::vector<double>> sendBus(effects.size(), std::vector<double>(chans, 0.0));
+
+    out.reserve(out.byteSize() + static_cast<std::size_t>(totalFrames) * out.frameSize());
 
     std::vector<double>  mix(chans, 0.0);
     std::vector<uint8_t> frame(out.frameSize(), 0);
@@ -398,8 +413,17 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
     double limEnv = 0.0, limG = 1.0;
     if (cfg.clipMode == ClipMode::Lookahead) dl.assign(chans, std::vector<double>(look, 0.0));
 
-    for (uint64_t f = 0; f < maxFrames; ++f) {
+    // 逐轨 send：把某轨的（声像后）信号按 sends[i] 累加到效果 i 的输入总线
+    const auto addSends = [&](std::size_t ch, double val, const Track* tr) {
+        if (effects.empty() || ch >= chans) return;
+        const auto& snd = tr->sends;
+        const std::size_t n = std::min(snd.size(), sendBus.size());
+        for (std::size_t i = 0; i < n; ++i) sendBus[i][ch] += val * static_cast<double>(snd[i]);
+    };
+
+    for (uint64_t f = 0; f < totalFrames; ++f) {
         std::fill(mix.begin(), mix.end(), 0.0);
+        for (auto& b : sendBus) std::fill(b.begin(), b.end(), 0.0);
         int activeCount = 0;
 
         for (auto& vp : voices) {
@@ -471,6 +495,7 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                 if (channels.empty()) {
                     if (chans == 1) {
                         mix[0] += v;
+                        addSends(0, v, vp.track);
                     } else {
                         const double ang = s.pan * (synth_detail::kPi * 0.5);
                         const double l0 = std::cos(ang), r0 = std::sin(ang);
@@ -479,7 +504,12 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                         const double r = mid - s.width * side;
                         mix[0] += v * l;
                         mix[1] += v * r;
-                        for (std::size_t c = 2; c < chans; ++c) mix[c] += v * 0.5 * (l + r);
+                        addSends(0, v * l, vp.track);
+                        addSends(1, v * r, vp.track);
+                        for (std::size_t c = 2; c < chans; ++c) {
+                            mix[c] += v * 0.5 * (l + r);
+                            addSends(c, v * 0.5 * (l + r), vp.track);
+                        }
                     }
                 } else {
                     for (std::size_t k = 0; k < channels.size(); ++k) {
@@ -487,8 +517,18 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                         if (c >= chans) continue;
                         const double g = (k < gains.size()) ? gains[k] : 1.0;
                         mix[c] += v * g;
+                        addSends(c, v * g, vp.track);
                     }
                 }
+            }
+        }
+
+        if (!effects.empty()) {
+            for (std::size_t i = 0; i < effects.size(); ++i) {
+                auto& b = sendBus[i];
+                effects[i].processFrame(b.data(), chans);
+                mix[0] += b[0];
+                if (chans > 1) mix[1] += b[1];
             }
         }
 

@@ -26,6 +26,7 @@ struct Track {
     double lowpassQ  = 0.707;                  // 二阶低通 Q
     double highpassQ = 0.707;                  // 二阶高通 Q
     double offset    = 0.0;                    // 秒；整轨延迟（strum/让声部错开）
+    std::vector<float> sends = {};             // 逐总线效果发送量（与 SynthConfig::bus 一一对应）
 };
 
 // 多轨乐曲

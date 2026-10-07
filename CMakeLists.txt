@@ -69,6 +69,10 @@ add_executable(timbre_test tests/timbre_test.cpp)
 target_link_libraries(timbre_test PRIVATE wavcore)
 add_test(NAME timbre COMMAND timbre_test)
 
+add_executable(effect_test tests/effect_test.cpp)
+target_link_libraries(effect_test PRIVATE wavcore)
+add_test(NAME effect COMMAND effect_test)
+
 add_executable(event_test tests/event_test.cpp)
 target_link_libraries(event_test PRIVATE wavcore)
 add_test(NAME event COMMAND event_test)
