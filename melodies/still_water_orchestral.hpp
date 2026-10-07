@@ -132,23 +132,13 @@ inline std::vector<NoteEvent> celloPart() {
 
         const Note root  = t.root;
         const Note fifth = still_water::transpose(root, 7);
-        const bool busy  = (i >= 24 && i < 56);                          // III–IV：走动
-        const bool med   = (i >= 8 && i < 24) || (i >= 56 && i < 68);    // II、V
-        const bool blend = (i >= 76);                                    // VII：合流铺底
+        const bool active = (i >= 24 && i < 56);   // III–IV：低音轻微"摇荡"，仍是铺底
 
-        if (blend) {
-            push(root, cursor, s, 0.7f);
-        } else if (busy) {
-            const double q = s * 0.25;
-            push(root,  cursor + 0 * q, q, 0.85f);
-            push(fifth, cursor + 1 * q, q, 0.85f);
-            push(root,  cursor + 2 * q, q, 0.85f);
-            push(fifth, cursor + 3 * q, q, 0.85f);
-        } else if (med) {
-            push(root,  cursor,         s * 0.5, 0.9f);
-            push(fifth, cursor + s * 0.5, s * 0.5, 0.85f);
+        if (active) {
+            push(root,  cursor,           s * 0.5, 0.85f);
+            push(fifth, cursor + s * 0.5, s * 0.5, 0.78f);
         } else {
-            push(root, cursor, s, 0.9f);                                 // I：地基长音
+            push(root, cursor, s, 0.9f);           // 全音符根音：地基长音（含 VII 合流）
         }
         cursor += s;
     }
@@ -166,6 +156,7 @@ inline std::vector<ExNote> violinLine() {
     std::vector<ExNote> out;
     int prev = 72;      // C5
     int lastEmit = -2;
+    int ans = 0;        // 已回答次数（用于有界起伏的相位）
     for (int i = 0; i < n; ++i) {
         const auto t = still_water::tones(prog[i].chord);
         const double s = prog[i].seconds;
@@ -205,17 +196,34 @@ inline std::vector<ExNote> violinLine() {
             out.push_back({cand[k2], s * 0.5});
             prev = static_cast<int>(cand[k2]);
             lastEmit = i;
-        } else {   // Dialogue / Blend：就近取音，同音则连接
-            // 对话：逢双 slot 留白，逢单 slot 应答（与钢琴形成一问一答的留白）
+        } else {   // Dialogue / Blend
+            // 对话：逢双 slot 留白，逢单 slot 应答（与钢琴一问一答的留白）
             if (role == Dialogue && (i % 2 == 0)) { out.push_back({Note::Rest, s}); lastEmit = i; continue; }
-            const Note pick = cand[nearestTo(prev, -1)];
+
+            // 有界旋律起伏：目标在 C5 上下做慢速正弦摆动；在**跳跃不超过纯五度(7 半音)**的
+            // 候选里挑"最接近理想走向"的音 → 既有走向/跳跃，又不会"分得很开"。
+            int target = prev;
+            if (role == Dialogue) {
+                target = 72 + static_cast<int>(std::lround(5.0 * std::sin(synth_timbre::kTwoPi * ans / 6.0)));
+            }
+            const int want = target - prev;
+            int bestK = -1, bestScore = 1 << 30;
+            for (int k = 0; k < 3; ++k) {
+                const int move = static_cast<int>(cand[k]) - prev;
+                if (std::abs(move) > 7) continue;              // 限制跳跃 ≤ 纯五度
+                const int score = std::abs(move - want);
+                if (score < bestScore) { bestScore = score; bestK = k; }
+            }
+            if (bestK < 0) bestK = nearestTo(prev, -1);        // 无满足者则就近
+            const Note pick = cand[bestK];
             if (lastEmit == i - 1 && !out.empty() && out.back().note == pick && out.back().note != Note::Rest) {
                 out.back().seconds += s;
             } else {
                 out.push_back({pick, s});
-                prev = static_cast<int>(pick);
             }
+            prev = static_cast<int>(pick);
             lastEmit = i;
+            ++ans;
         }
     }
     return out;
@@ -240,11 +248,11 @@ inline Song makeStillWaterOrchestral() {
     vlnEnv.attack = 0.30; vlnEnv.attackCurve = 2.2;
     vlnEnv.decay  = 0.55; vlnEnv.decayCurve = 2.0; vlnEnv.sustain = 0.45;
     vlnEnv.release = 0.80; vlnEnv.releaseCurve = 2.5;
-    // 大提琴：低音线（较短起音使走动音清晰，长音仍托底）
+    // 大提琴：铺底（慢起弓 + 高保持，连绵托底）
     AdsrConfig vcEnv;
-    vcEnv.attack = 0.18; vcEnv.attackCurve = 2.0;
-    vcEnv.decay  = 0.30; vcEnv.sustain = 0.72;
-    vcEnv.release = 0.50; vcEnv.releaseCurve = 2.0;
+    vcEnv.attack = 0.45; vcEnv.attackCurve = 2.5;
+    vcEnv.decay  = 0.30; vcEnv.sustain = 0.82;
+    vcEnv.release = 0.90; vcEnv.releaseCurve = 2.0;
 
     Song song;
 
