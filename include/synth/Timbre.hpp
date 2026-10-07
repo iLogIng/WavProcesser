@@ -39,6 +39,10 @@ struct Timbre {
     // 逐分音谱演化简写：P_r(t)=exp(-(t/tau0)(r^d - 1))，基频不受影响
     double spectralDecay     = 0.0;  // d；>0 时启用（高次衰减更快）
     double spectralDecayTime = 0.5;  // tau0（秒）
+    // 可选第二段（快段）逐分音衰减：与慢段按 mix 混合，模拟钢琴"快衰 + 慢尾"
+    double spectralDecayFast     = 0.0;   // 快段指数（<=0 关闭）
+    double spectralDecayFastTime = 0.25;  // 快段 tau（秒）
+    double spectralDecayFastMix  = 0.0;   // 快段权重 [0,1]
     // 音高颤音（LFO），弦乐/人声常用
     double vibratoHz    = 0.0;       // 速率（Hz）
     double vibratoCents = 0.0;       // 深度（± cents）
@@ -122,6 +126,9 @@ struct Layer {
     NoiseColor noiseColor = NoiseColor::White;
     double spectralDecay     = 0.0;       // 逐分音谱演化（简写）
     double spectralDecayTime = 0.5;
+    double spectralDecayFast     = 0.0;   // 快段逐分音衰减（可选）
+    double spectralDecayFastTime = 0.25;
+    double spectralDecayFastMix  = 0.0;
     double vibratoHz    = 0.0;
     double vibratoCents = 0.0;
     double vibratoDelay = 0.0;
@@ -139,6 +146,9 @@ inline std::vector<Layer> resolveLayers(const Timbre& t) {
     core.unison            = std::max(1, t.unison);
     core.spectralDecay     = t.spectralDecay;
     core.spectralDecayTime = t.spectralDecayTime;
+    core.spectralDecayFast     = t.spectralDecayFast;
+    core.spectralDecayFastTime = t.spectralDecayFastTime;
+    core.spectralDecayFastMix  = t.spectralDecayFastMix;
     core.vibratoHz         = t.vibratoHz;
     core.vibratoCents      = t.vibratoCents;
     core.vibratoDelay      = t.vibratoDelay;

@@ -231,7 +231,9 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         float      amp = 1.0f;
         bool       hasEnv = false;
         AdsrConfig env;
-        double     decayRate = 0.0;   // 谱演化简写：(r^d - 1)/tau0；0=不额外衰减
+        double     decayRate  = 0.0;  // 谱演化慢段：(r^d - 1)/tau0；0=不额外衰减
+        double     decayRate2 = 0.0;  // 快段：(r^dF - 1)/tauF；0=不启用
+        double     decayMix2  = 0.0;  // 快段权重 [0,1]
     };
     struct EventSeg {
         uint64_t   start = 0, end = 0;
@@ -354,6 +356,9 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             if (s.coreKind == LayerKind::Additive) {
                 const double tau0 = core.spectralDecayTime > 0.0 ? core.spectralDecayTime : 1.0;
                 const double d    = core.spectralDecay;
+                const double tauF = core.spectralDecayFastTime > 0.0 ? core.spectralDecayFastTime : 0.25;
+                const double dF   = core.spectralDecayFast;
+                const double mixF = std::clamp(core.spectralDecayFastMix, 0.0, 1.0);
                 double sum = 0.0;
                 for (const auto& p : core.partials) {
                     if (p.ratio * f0 > 0.45 * rate) continue;
@@ -362,8 +367,11 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                     po.amp    = p.amp;
                     po.hasEnv = static_cast<bool>(p.env);
                     if (po.hasEnv) po.env = *p.env;
-                    po.decayRate = (d > 0.0 && p.ratio > 1.0)
+                    po.decayRate  = (d  > 0.0 && p.ratio > 1.0)
                         ? (std::pow(p.ratio, d) - 1.0) / tau0 : 0.0;
+                    po.decayRate2 = (dF > 0.0 && p.ratio > 1.0)
+                        ? (std::pow(p.ratio, dF) - 1.0) / tauF : 0.0;
+                    po.decayMix2  = mixF;
                     s.addOsc.push_back(po);
                     sum += std::fabs(static_cast<double>(p.amp));
                 }
@@ -494,8 +502,17 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                             const std::size_t k = u * P + p;
                             const PartialOsc& po = s.addOsc[p];
                             double g = 1.0;
-                            if (po.hasEnv)              g = envelopeAt(localT, dur, po.env);
-                            else if (po.decayRate > 0.0) g = std::exp(-localT * po.decayRate);
+                            if (po.hasEnv) {
+                                g = envelopeAt(localT, dur, po.env);
+                            } else {
+                                const bool slow = po.decayRate  > 0.0;
+                                const bool fast = po.decayRate2 > 0.0 && po.decayMix2 > 0.0;
+                                if (slow && fast)
+                                    g = (1.0 - po.decayMix2) * std::exp(-localT * po.decayRate)
+                                      + po.decayMix2 * std::exp(-localT * po.decayRate2);
+                                else if (slow) g = std::exp(-localT * po.decayRate);
+                                else if (fast) g = std::exp(-localT * po.decayRate2);
+                            }
                             osc += static_cast<double>(po.amp) * g
                                  * std::sin(synth_timbre::kTwoPi * an.phase[k]);
                             const double ph = an.phase[k] + s.step * vib * s.detune[u] * po.ratio;

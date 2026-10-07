@@ -698,6 +698,47 @@ int main() {
         check(sideOn > 5.0 * sideOff, "vibrato creates FM sidebands");
     }
 
+    // 双段逐分音衰减：快段让高次一开始就更快衰减，慢尾仍保留
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 44100;
+        cfg.amplitude = 0.5;
+        cfg.dcBlock = false;
+        cfg.toneHigh = 0.0;
+        cfg.toneLow = 0.0;
+
+        auto renderTwo = [&](bool fast) {
+            Timbre tb;
+            tb.custom = { {1.0, 1.0f}, {2.0, 0.7f}, {4.0, 0.4f} };
+            tb.spectralDecay     = 0.8;
+            tb.spectralDecayTime = 2.0;
+            if (fast) {
+                tb.spectralDecayFast     = 2.5;
+                tb.spectralDecayFastTime = 0.15;
+                tb.spectralDecayFastMix  = 0.5;
+            }
+            Track t; t.notes = {{Note::A4, 1.0}}; t.timbre = tb;
+            return renderMonoSamples(t, cfg);
+        };
+
+        const auto slow = renderTwo(false);
+        const auto two  = renderTwo(true);
+        auto m1760 = [](const std::vector<double>& x) { return magAt(x, 44100.0, 1760.0); };
+
+        const double eS = m1760(sliceSec(slow, 44100.0, 0.02, 0.08));
+        const double eT = m1760(sliceSec(two,  44100.0, 0.02, 0.08));
+        const double mS = m1760(sliceSec(slow, 44100.0, 0.20, 0.30));
+        const double mT = m1760(sliceSec(two,  44100.0, 0.20, 0.30));
+        const double lS = m1760(sliceSec(slow, 44100.0, 0.70, 0.90));
+        const double lT = m1760(sliceSec(two,  44100.0, 0.70, 0.90));
+
+        check(eT < 0.7 * eS, "two-stage: fast component decays highs early");
+        // 晚段的衰减率应与慢段一致（斜率相同）
+        const double ratioT = lT / std::max(1e-12, mT);
+        const double ratioS = lS / std::max(1e-12, mS);
+        check(std::fabs(ratioT - ratioS) < 0.12, "two-stage: late decay follows slow rate");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }
