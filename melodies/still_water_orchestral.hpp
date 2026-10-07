@@ -115,7 +115,11 @@ inline std::vector<ExNote> celloLine() {
     return out;
 }
 
-// 小提琴：descant 副旋律（反向/就近）；高潮与渐升段高八度叠奏主题
+// 小提琴：**有留白的对话式副旋律**；IV/VI/VII 柔和融入背景（连续长音）。
+//   - I 段休止（让钢琴独白）；
+//   - II/III/V 段仅在**钢琴旋律休止的 slot** 应答（dialogue accompaniment）；
+//   - IV/VI/VII 段持续发声，跨 slot 相连成连续句；
+//   - 音区收窄到 G4–D5，就近取和弦音并合并同音（tie），消除每 slot 的重复起音。
 inline std::vector<ExNote> violinLine() {
     const auto prog = still_water::progression();
     const int n = static_cast<int>(prog.size());
@@ -123,31 +127,36 @@ inline std::vector<ExNote> violinLine() {
     const auto bySlot = melodyBySlot(starts, n);
 
     std::vector<ExNote> out;
-    int prev = 72;   // C5
+    int prev = 72;      // C5
+    int lastEmit = -2;
     for (int i = 0; i < n; ++i) {
         const auto t = still_water::tones(prog[i].chord);
         const double s = prog[i].seconds;
-        const bool doubling = (i >= 40 && i < 56) || i >= 76;
-        if (doubling) {
-            // 叠奏：小提琴按**原谱八度**奏主题（钢琴低一个八度）→ 八度倍增
-            for (const auto& m : bySlot[static_cast<std::size_t>(i)]) {
-                if (m.note == Note::Rest) continue;
-                out.push_back({m.note, m.seconds, 0.9f});
-            }
+
+        enum Role { Rest, Dialogue, Blend };
+        Role role;
+        if (i < 8)                                   role = Rest;       // I
+        else if ((i >= 8 && i < 40) || (i >= 56 && i < 68)) role = Dialogue;  // II,III,V
+        else                                         role = Blend;      // IV,VI,VII
+        if (role == Rest) continue;
+
+        bool pianoActive = false;
+        for (const auto& m : bySlot[static_cast<std::size_t>(i)]) {
+            if (m.note != Note::Rest && m.seconds > 0.0) { pianoActive = true; break; }
+        }
+        if (role == Dialogue && pianoActive) continue;   // 留白：钢琴在唱时小提琴退让
+
+        const Note c1 = foldTo(still_water::transpose(t.third, 12), 67, 74);
+        const Note c2 = foldTo(still_water::transpose(t.fifth, 12), 67, 74);
+        const Note pick = (std::abs(static_cast<int>(c1) - prev) <= std::abs(static_cast<int>(c2) - prev)) ? c1 : c2;
+
+        if (lastEmit == i - 1 && !out.empty() && out.back().note == pick && out.back().note != Note::Rest) {
+            out.back().seconds += s;          // 同音连接（连续句）
         } else {
-            const Note c1 = foldTo(still_water::transpose(t.third, 12), 67, 79);
-            const Note c2 = foldTo(still_water::transpose(t.fifth, 12), 67, 79);
-            const Note pick = (std::abs(static_cast<int>(c1) - prev) <= std::abs(static_cast<int>(c2) - prev)) ? c1 : c2;
-            const bool active = (i >= 24 && i < 40);           // III：两音一句
-            if (active) {
-                const Note other = (pick == c1) ? c2 : c1;
-                out.push_back({pick, s * 0.5});
-                out.push_back({other, s * 0.5});
-            } else {
-                out.push_back({pick, s});
-            }
+            out.push_back({pick, s});
             prev = static_cast<int>(pick);
         }
+        lastEmit = i;
     }
     return out;
 }
@@ -157,6 +166,7 @@ inline Song makeStillWaterOrchestral() {
 
     Timbre piano  = still_water_ensemble::pianoTimbre();
     Timbre violin = still_water_ensemble::violinTimbre();
+    violin.vibratoCents = 16.0;   // 收敛揉弦，避免抢戏
     Timbre cello  = still_water_ensemble::celloTimbre();
 
     // 钢琴：敲击型（快起音、先慢后快衰减、S 收音）
@@ -164,11 +174,11 @@ inline Song makeStillWaterOrchestral() {
     pianoEnv.attack = 0.025; pianoEnv.attackCurve = 3.0;
     pianoEnv.decay  = 2.0;   pianoEnv.decayCurve  = 2.0;
     pianoEnv.sustain = 0.0;  pianoEnv.release = 0.40; pianoEnv.releaseCurve = 3.0;
-    // 小提琴：拉弦，S 起音、缓落
+    // 小提琴：持续型拉弦（高保持、缓起落）——融入背景而非每和弦一涌
     AdsrConfig vlnEnv;
-    vlnEnv.attack = 0.45; vlnEnv.attackCurve = 3.0;
-    vlnEnv.decay  = 1.0;  vlnEnv.sustain = 0.35;
-    vlnEnv.release = 1.0; vlnEnv.releaseCurve = 3.0;
+    vlnEnv.attack = 0.55; vlnEnv.attackCurve = 3.0;
+    vlnEnv.decay  = 0.5;  vlnEnv.decayCurve = 2.0; vlnEnv.sustain = 0.7;
+    vlnEnv.release = 1.2; vlnEnv.releaseCurve = 3.0;
     // 大提琴：更长的 S 起音 + 保持，连续底色
     AdsrConfig vcEnv;
     vcEnv.attack = 0.65; vcEnv.attackCurve = 3.0;
@@ -192,11 +202,15 @@ inline Song makeStillWaterOrchestral() {
     for (auto& n : fig.events) n.gain *= 0.9f;
     song.tracks.push_back(std::move(fig));
 
-    // 小提琴：副旋律 / 叠奏
+    // 小提琴：对话式副旋律 / 柔和的背景融入（事件轨 + 连奏交叠）
     Track vln;
-    vln.notes = violinLine();
     vln.timbre = violin; vln.envelope = vlnEnv;
-    vln.highpass = 220.0; vln.lowpass = 5200.0; vln.width = 0.6;
+    vln.highpass = 220.0; vln.lowpass = 3800.0; vln.width = 0.6;
+    {
+        std::vector<NoteEvent> ev = synth_event::eventsFromNotes(violinLine());
+        for (auto& e : ev) { e.duration += 0.5; e.gain *= 0.6f; }
+        vln.events = std::move(ev);
+    }
     song.tracks.push_back(std::move(vln));
 
     // 大提琴：低音，连奏交叠
