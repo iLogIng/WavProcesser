@@ -26,8 +26,8 @@ local/           本地忽略资产（不入库）
 ## 合成与多轨模型
 
 - `SynthConfig` / `AdsrConfig`：可配置 ADSR 包络（attack/decay/sustain/release），
-  支持 release 随音符时长缩放（`releaseProportional`）；`attackCurve`/`releaseCurve`
-  控制起音/收音的弯曲度（`>1` 渐入渐出＝拉弦，`1` 线性，敲击类自然衰减）。
+  支持 release 随音符时长缩放（`releaseProportional`）；`attackCurve`/`decayCurve`/`releaseCurve`
+  控制各段的弯曲度（`1` 线性；起音/收音 `>1` 渐入渐出＝拉弦；衰减 `>1` 达峰后先慢后快＝更柔不"实"）。
 - `renderMelody()`：单条旋律渲染到所有通道。
 - `Track` / `Song`：`Song` 由多条 `Track` 组成；每条 `Track` 是一个（可复音的）声部，拥有
   音色（`timbre`：Sine/Triangle/Saw/SawSoft/Square/Pulse25/Organ/Bell/Soft 及自定义分音）、
