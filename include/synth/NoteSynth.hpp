@@ -177,7 +177,8 @@ inline double envelopeAt(double t, double duration, const AdsrConfig& cfg) {
     }
     if (t < a + d) {
         const double k = d > 0.0 ? (t - a) / d : 1.0;
-        return 1.0 - (1.0 - sustain) * k;
+        const double kk = (cfg.decayCurve == 1.0) ? k : std::pow(k, std::max(1e-6, cfg.decayCurve));
+        return 1.0 - (1.0 - sustain) * kk;
     }
     if (t < duration - r) {
         return sustain;

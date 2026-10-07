@@ -47,6 +47,13 @@ int main() {
     check(near(envelopeAt(0.9,  dur, curved), 0.25,   1e-6), "ease-out release at 50%");
     check(near(envelopeAt(0.95, dur, curved), 0.0625, 1e-6), "ease-out release at 25%");
 
+    // decayCurve>1：达峰后先慢后快（变化率从小到大）
+    AdsrConfig dc;
+    dc.attack = 0.0; dc.decay = 1.0; dc.sustain = 0.0; dc.release = 0.0; dc.decayCurve = 2.0;
+    check(near(envelopeAt(0.1, dur, dc), 0.99, 1e-6), "ease-in decay: slow near peak");
+    check(near(envelopeAt(0.5, dur, dc), 0.75, 1e-6), "ease-in decay: midpoint");
+    check(near(envelopeAt(0.9, dur, dc), 0.19, 1e-6), "ease-in decay: faster near end");
+
     // release 随时长缩放
     SynthConfig sc;
     sc.releaseProportional = true;
