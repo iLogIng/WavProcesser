@@ -236,6 +236,9 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         uint32_t               seed = 0x9e3779b9u;                // 噪声 RNG 种子
         std::vector<PartialOsc> addOsc;                           // 加性核（已剔除超 Nyquist）
         double                  addNorm = 1.0;                    // 加性核归一化
+        double                  vibHz = 0.0;                      // 音高颤音
+        double                  vibCents = 0.0;
+        double                  vibDelay = 0.0;
     };
     struct Active {
         const EventSeg*      seg = nullptr;
@@ -326,6 +329,9 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             for (const auto& L : vp.layerSets[s.timbreId]) {
                 if (L.kind == LayerKind::Noise) { s.noise = L.noise; s.noiseColor = L.noiseColor; }
             }
+            s.vibHz    = core.vibratoHz;
+            s.vibCents = core.vibratoCents;
+            s.vibDelay = core.vibratoDelay;
             s.seed = synth_detail::hash32(static_cast<uint32_t>(ti) * 2246822519u
                                           + idx * 3266489917u + 0x9e3779b9u);
 
@@ -454,6 +460,16 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
 
                 const double dur    = static_cast<double>(s.end - s.start) / rate;
                 const double localT = static_cast<double>(f - s.start) / rate;
+                // 音高颤音（LFO）：延迟后约 0.3s 渐入
+                double vib = 1.0;
+                if (s.vibCents != 0.0 && s.vibHz > 0.0) {
+                    const double ramp = std::clamp((localT - s.vibDelay) / 0.3, 0.0, 1.0);
+                    if (ramp > 0.0) {
+                        vib = std::pow(2.0, s.vibCents * ramp
+                              * std::sin(synth_timbre::kTwoPi * s.vibHz * localT) / 1200.0);
+                    }
+                }
+
                 double osc = 0.0;
                 if (s.coreKind == LayerKind::Additive) {
                     const std::size_t P = s.addOsc.size();
@@ -467,7 +483,7 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                             else if (po.decayRate > 0.0) g = std::exp(-localT * po.decayRate);
                             osc += static_cast<double>(po.amp) * g
                                  * std::sin(synth_timbre::kTwoPi * an.phase[k]);
-                            const double ph = an.phase[k] + s.step * s.detune[u] * po.ratio;
+                            const double ph = an.phase[k] + s.step * vib * s.detune[u] * po.ratio;
                             an.phase[k] = ph - std::floor(ph);
                         }
                     }
@@ -477,7 +493,7 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                     const std::size_t ncp = an.phase.size();
                     for (std::size_t u = 0; u < ncp; ++u) {
                         osc += synth_timbre::wavetableRead(tbl, an.phase[u]);
-                        const double p = an.phase[u] + s.step * s.detune[u];
+                        const double p = an.phase[u] + s.step * vib * s.detune[u];
                         an.phase[u] = p - std::floor(p);
                     }
                     if (ncp > 1) osc /= static_cast<double>(ncp);

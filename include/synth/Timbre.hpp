@@ -39,6 +39,10 @@ struct Timbre {
     // 逐分音谱演化简写：P_r(t)=exp(-(t/tau0)(r^d - 1))，基频不受影响
     double spectralDecay     = 0.0;  // d；>0 时启用（高次衰减更快）
     double spectralDecayTime = 0.5;  // tau0（秒）
+    // 音高颤音（LFO），弦乐/人声常用
+    double vibratoHz    = 0.0;       // 速率（Hz）
+    double vibratoCents = 0.0;       // 深度（± cents）
+    double vibratoDelay = 0.0;       // 起音后延迟（秒），之后约 0.3s 渐入
 };
 
 namespace detail {
@@ -118,6 +122,9 @@ struct Layer {
     NoiseColor noiseColor = NoiseColor::White;
     double spectralDecay     = 0.0;       // 逐分音谱演化（简写）
     double spectralDecayTime = 0.5;
+    double vibratoHz    = 0.0;
+    double vibratoCents = 0.0;
+    double vibratoDelay = 0.0;
 };
 
 // 把 Timbre 解析为若干 Layer（方案 A 展开为 1 个核 Layer + 可选噪声 Layer）。
@@ -132,6 +139,9 @@ inline std::vector<Layer> resolveLayers(const Timbre& t) {
     core.unison            = std::max(1, t.unison);
     core.spectralDecay     = t.spectralDecay;
     core.spectralDecayTime = t.spectralDecayTime;
+    core.vibratoHz         = t.vibratoHz;
+    core.vibratoCents      = t.vibratoCents;
+    core.vibratoDelay      = t.vibratoDelay;
 
     bool allInteger = true, anyPartialEnv = false;
     for (const auto& p : core.partials) {

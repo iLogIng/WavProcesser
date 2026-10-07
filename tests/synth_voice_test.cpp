@@ -667,6 +667,37 @@ int main() {
         check(l2 < 0.25 * e2, "partial env: 2nd harmonic faded late");
     }
 
+    // 音高颤音：产生 FM 边带
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 44100;
+        cfg.amplitude = 0.5;
+        cfg.dcBlock = false;
+        cfg.toneHigh = 0.0;
+        cfg.toneLow = 0.0;
+
+        auto renderV = [&](double cents) {
+            Timbre tb;
+            tb.wave = Wave::Sine;
+            tb.vibratoHz = 5.0;
+            tb.vibratoCents = cents;
+            tb.vibratoDelay = 0.0;
+            Track t; t.notes = {{Note::A4, 1.0}}; t.timbre = tb;
+            return renderMonoSamples(t, cfg);
+        };
+
+        const auto on  = renderV(60.0);
+        const auto off = renderV(0.0);
+        const auto onSeg  = sliceSec(on, 44100.0, 0.3, 0.9);
+        const auto offSeg = sliceSec(off, 44100.0, 0.3, 0.9);
+
+        const double fLo = 440.0 * std::pow(2.0, -60.0 / 1200.0);
+        const double fHi = 440.0 * std::pow(2.0,  60.0 / 1200.0);
+        const double sideOn  = magAt(onSeg, 44100.0, fLo) + magAt(onSeg, 44100.0, fHi);
+        const double sideOff = magAt(offSeg, 44100.0, fLo) + magAt(offSeg, 44100.0, fHi);
+        check(sideOn > 5.0 * sideOff, "vibrato creates FM sidebands");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }
