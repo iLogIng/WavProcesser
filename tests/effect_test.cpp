@@ -26,6 +26,19 @@ static std::vector<double> renderMono(const Song& song, const SynthConfig& cfg) 
     return out;
 }
 
+static double sumLRDiff(const AudioDataBuffer& b) {
+    const std::size_t ss = b.bytesPerSample();
+    double d = 0.0;
+    for (std::size_t f = 0; f < b.frames(); ++f) {
+        const std::size_t base = f * b.channels() * ss;
+        const double l = sample_codec::decode(b.sampleType(), b.data() + base);
+        double r = 0.0;
+        if (b.channels() > 1) r = sample_codec::decode(b.sampleType(), b.data() + base + ss);
+        d += std::fabs(l - r);
+    }
+    return d;
+}
+
 static double energyWindow(const std::vector<double>& x, double sr, double t0, double t1) {
     const std::size_t a = static_cast<std::size_t>(t0 * sr);
     const std::size_t b = std::min(x.size(), static_cast<std::size_t>(t1 * sr));
@@ -78,6 +91,45 @@ int main() {
         Song s; s.tracks = {t};
         const auto x = renderMono(s, cfg);
         check(x.size() / 8000.0 < 0.3, "no bus: no artificial tail");
+    }
+
+    // 合唱：立体声去相关（L≠R）
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 8000;
+        cfg.amplitude = 0.5;
+        cfg.dcBlock = false;
+        cfg.toneHigh = 0.0;
+        cfg.toneLow = 0.0;
+
+        Effect c;
+        c.kind = EffectKind::Chorus;
+        c.chorus.rate = 1.0;
+        c.chorus.depthMs = 3.0;
+        c.chorus.mix = 1.0;
+        c.chorus.voices = 3;
+        cfg.bus = { c };
+
+        Track t;
+        t.notes = {{Note::A4, 0.5}};
+        t.sends = {1.0f};
+        t.pan = 0.5;
+        t.width = 1.0;
+        Song s; s.tracks = {t};
+
+        AudioDataBuffer wet(SampleType::S16, 2, cfg.sampleRate);
+        renderSong(s, wet, cfg);
+
+        SynthConfig dry = cfg; dry.bus.clear();
+        AudioDataBuffer dryBuf(SampleType::S16, 2, cfg.sampleRate);
+        renderSong(s, dryBuf, dry);
+
+        check(sumLRDiff(wet) > 0.5, "chorus decorrelates L/R");
+        long diff = 0;
+        for (std::size_t i = 0; i < wet.byteSize() && i < dryBuf.byteSize(); ++i) {
+            diff += std::abs(static_cast<int>(wet.data()[i]) - static_cast<int>(dryBuf.data()[i]));
+        }
+        check(diff > 0, "chorus changes render");
     }
 
     if (g_failures == 0) {

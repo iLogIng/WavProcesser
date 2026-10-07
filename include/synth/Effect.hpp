@@ -106,6 +106,69 @@ private:
     double zL_ = 0.0, zR_ = 0.0, hL_ = 0.0, hR_ = 0.0;
 };
 
+// 合唱：多声部调制延迟（线性插值），产生厚度与去相关
+class Chorus {
+public:
+    void init(double rate, const ChorusParams& p) {
+        rate_   = rate;
+        mix_    = p.mix;
+        voices_ = std::max(1, p.voices);
+        depth_  = std::max(0.0, p.depthMs) * 0.001 * rate;
+        base_   = 0.010 * rate;
+        cap_    = static_cast<std::size_t>(base_ + depth_) + static_cast<std::size_t>(0.01 * rate) + 2;
+        l_.assign(cap_, 0.0);
+        r_.assign(cap_, 0.0);
+        idx_    = 0;
+        phase_  = 0.0;
+        inc_    = std::max(0.0, p.rate) / rate;
+    }
+
+    void processFrame(double* x, std::size_t chans) {
+        l_[idx_] = x[0];
+        r_[idx_] = (chans > 1) ? x[1] : x[0];
+
+        double wl = 0.0, wr = 0.0;
+        for (int v = 0; v < voices_; ++v) {
+            const double ph = phase_ + static_cast<double>(v) / voices_;
+            const double m  = 0.5 * (1.0 + std::sin(2.0 * kPi * ph));
+            const double del = base_ + depth_ * m;
+            double rp = static_cast<double>(idx_) - del;
+            while (rp < 0.0) rp += static_cast<double>(cap_);
+            const std::size_t i0 = static_cast<std::size_t>(rp);
+            const double fr = rp - static_cast<double>(i0);
+            const std::size_t i1 = (i0 + 1) % cap_;
+            wl += l_[i0] * (1.0 - fr) + l_[i1] * fr;
+
+            // 右声道 LFO 相位偏移，制造立体声去相关
+            const double mR = 0.5 * (1.0 + std::sin(2.0 * kPi * (ph + 0.25)));
+            const double delR = base_ + depth_ * mR;
+            double rpR = static_cast<double>(idx_) - delR;
+            while (rpR < 0.0) rpR += static_cast<double>(cap_);
+            const std::size_t j0 = static_cast<std::size_t>(rpR);
+            const double frR = rpR - static_cast<double>(j0);
+            const std::size_t j1 = (j0 + 1) % cap_;
+            wr += r_[j0] * (1.0 - frR) + r_[j1] * frR;
+        }
+        wl /= voices_;
+        wr /= voices_;
+        x[0] = mix_ * wl;
+        if (chans > 1) x[1] = mix_ * wr;
+
+        phase_ += inc_;
+        phase_ -= std::floor(phase_);
+        idx_ = (idx_ + 1) % cap_;
+    }
+
+    double tailSeconds() const { return (base_ + depth_) / rate_ + 0.02; }
+
+private:
+    double rate_ = 44100.0;
+    std::vector<double> l_, r_;
+    std::size_t idx_ = 0, cap_ = 1;
+    double base_ = 0.0, depth_ = 0.0, mix_ = 0.0, phase_ = 0.0, inc_ = 0.0;
+    int voices_ = 2;
+};
+
 } // namespace synth_effect
 
 // 单个效果处理器：按 kind 分派到具体 DSP
@@ -113,13 +176,14 @@ class EffectProcessor {
 public:
     void init(double rate, const Effect& e) {
         kind_ = e.kind;
-        if (e.kind == EffectKind::Delay) delay_.init(rate, e.delay);
+        if (e.kind == EffectKind::Delay)       delay_.init(rate, e.delay);
+        else if (e.kind == EffectKind::Chorus) chorus_.init(rate, e.chorus);
     }
 
     void processFrame(double* x, std::size_t chans) {
         switch (kind_) {
-            case EffectKind::Delay: delay_.processFrame(x, chans); break;
-            case EffectKind::Chorus:
+            case EffectKind::Delay:  delay_.processFrame(x, chans); break;
+            case EffectKind::Chorus: chorus_.processFrame(x, chans); break;
             case EffectKind::Reverb:
             default: break;
         }
@@ -127,12 +191,14 @@ public:
 
     double tailSeconds() const {
         switch (kind_) {
-            case EffectKind::Delay: return delay_.tailSeconds();
+            case EffectKind::Delay:  return delay_.tailSeconds();
+            case EffectKind::Chorus: return chorus_.tailSeconds();
             default: return 0.0;
         }
     }
 
 private:
     EffectKind kind_ = EffectKind::Delay;
-    synth_effect::Delay delay_;
+    synth_effect::Delay  delay_;
+    synth_effect::Chorus chorus_;
 };
