@@ -6,8 +6,6 @@
 #include "dusk_return_full.hpp"
 #include "between_the_bytes_full.hpp"
 #include "still_water.hpp"
-#include "still_water_piano.hpp"
-#include "still_water_violin.hpp"
 #include "still_water_ensemble.hpp"
 #include "borrowed_time.hpp"
 #include "ebb_and_flow.hpp"
