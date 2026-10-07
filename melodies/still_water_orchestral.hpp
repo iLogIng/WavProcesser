@@ -154,7 +154,7 @@ inline std::vector<ExNote> violinLine() {
     const int n = static_cast<int>(prog.size());
 
     std::vector<ExNote> out;
-    int prev = 72;      // C5
+    int prev = 69;      // A4（新音区 E4–D#5 的中心）
     int lastEmit = -2;
     int ans = 0;        // 已回答次数（用于有界起伏的相位）
     for (int i = 0; i < n; ++i) {
@@ -171,12 +171,12 @@ inline std::vector<ExNote> violinLine() {
         // 休止也要占位，保持整条轨的时间对齐（否则 eventsFromNotes 会把后续音提前）
         if (role == Rest) { out.push_back({Note::Rest, s}); lastEmit = i; continue; }
 
-        // 候选：三度/五度/根音各升八度，折进**整八度**窗口 [G4, F#5]（每个音级只落一次，
-        // 避免旧代码 7 半音窗口"折叠过头"造成大跳）。
+        // 候选：三度/五度/根音各升八度，折进整八度窗口 **[E4, D#5]**（比原先下移 3 个半音，
+        // 高音不再突出；每个音级只落一次，避免"折叠过头"造成大跳）。
         const Note cand[3] = {
-            foldTo(still_water::transpose(t.third, 12), 67, 78),
-            foldTo(still_water::transpose(t.fifth, 12), 67, 78),
-            foldTo(still_water::transpose(t.root,  12), 67, 78),
+            foldTo(still_water::transpose(t.third, 12), 64, 75),
+            foldTo(still_water::transpose(t.fifth, 12), 64, 75),
+            foldTo(still_water::transpose(t.root,  12), 64, 75),
         };
         const auto nearestTo = [&](int p, int skip) -> int {
             int best = -1, bd = 9999;
@@ -200,21 +200,21 @@ inline std::vector<ExNote> violinLine() {
             // 对话：逢双 slot 留白，逢单 slot 应答（与钢琴一问一答的留白）
             if (role == Dialogue && (i % 2 == 0)) { out.push_back({Note::Rest, s}); lastEmit = i; continue; }
 
-            // 有界旋律起伏：目标在 C5 上下做慢速正弦摆动；在**跳跃不超过纯五度(7 半音)**的
-            // 候选里挑"最接近理想走向"的音 → 既有走向/跳跃，又不会"分得很开"。
-            int target = prev;
+            // 有界旋律起伏 + 更强的跳进：目标在 A4 上下做明显的正弦摆动；
+            // 取**目标方向上最远的和弦音**（跳跃不超过大六度 9 半音）——由小提琴提供"跃动"。
+            int bestK = -1;
             if (role == Dialogue) {
-                target = 72 + static_cast<int>(std::lround(5.0 * std::sin(synth_timbre::kTwoPi * ans / 6.0)));
+                const int target = 69 + static_cast<int>(std::lround(9.0 * std::sin(synth_timbre::kTwoPi * ans / 4.0)));
+                for (int k = 0; k < 3; ++k) {
+                    const int move = static_cast<int>(cand[k]) - prev;
+                    if (target >= prev) {
+                        if (move >= 0 && move <= 9 && (bestK < 0 || cand[k] > cand[bestK])) bestK = k;
+                    } else {
+                        if (move <= 0 && move >= -9 && (bestK < 0 || cand[k] < cand[bestK])) bestK = k;
+                    }
+                }
             }
-            const int want = target - prev;
-            int bestK = -1, bestScore = 1 << 30;
-            for (int k = 0; k < 3; ++k) {
-                const int move = static_cast<int>(cand[k]) - prev;
-                if (std::abs(move) > 7) continue;              // 限制跳跃 ≤ 纯五度
-                const int score = std::abs(move - want);
-                if (score < bestScore) { bestScore = score; bestK = k; }
-            }
-            if (bestK < 0) bestK = nearestTo(prev, -1);        // 无满足者则就近
+            if (bestK < 0) bestK = nearestTo(prev, -1);        // Blend 或该方向无候选 → 就近
             const Note pick = cand[bestK];
             if (lastEmit == i - 1 && !out.empty() && out.back().note == pick && out.back().note != Note::Rest) {
                 out.back().seconds += s;
