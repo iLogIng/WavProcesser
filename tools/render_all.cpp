@@ -72,6 +72,7 @@ int main(int argc, char** argv) {
     } entries[] = {
         {"still_water.wav",       &kStillWaterSong},
         {"still_water_ensemble.wav",&kStillWaterEnsembleSong},
+        {"still_water_orchestral.wav",&kStillWaterOrchestralSong},
         {"borrowed_time.wav",     &kBorrowedTimeSong},
         {"ebb_and_flow.wav",      &kEbbAndFlowSong},
         {"subject_and_answer.wav",&kSubjectAndAnswerSong},
