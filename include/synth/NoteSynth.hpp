@@ -67,6 +67,19 @@ inline double softClip(double x) {
     return std::tanh(x);
 }
 
+// 齐奏失谐：把 [−cents, +cents] 均分到 unison 个副本（unison=1 → {1.0}）
+inline std::vector<double> detuneFactors(int unison, float cents) {
+    unison = std::max(1, unison);
+    std::vector<double> f(static_cast<std::size_t>(unison), 1.0);
+    if (unison > 1 && cents != 0.0f) {
+        for (int i = 0; i < unison; ++i) {
+            const double t = 2.0 * static_cast<double>(i) / static_cast<double>(unison - 1) - 1.0;
+            f[i] = std::pow(2.0, t * static_cast<double>(cents) / 1200.0);
+        }
+    }
+    return f;
+}
+
 inline uint32_t hash32(uint32_t x) {
     x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
     return x;
@@ -181,10 +194,12 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         bool       useHp = false, useLp = false;
         synth_detail::Biquad hp, lp;           // 系数模板（状态为 0）
         AdsrConfig env;
+        LayerKind              coreKind = LayerKind::Wavetable;   // 核层合成方式
+        std::vector<double>    detune;                            // 每齐奏副本的频率倍率
     };
     struct Active {
         const EventSeg*      seg = nullptr;
-        double               phase = 0.0;
+        std::vector<double>  phase;            // 每个齐奏副本一个相位
         synth_detail::Biquad hp, lp;           // 每活动音符独立状态
     };
     struct Voice {
@@ -192,6 +207,7 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         std::vector<EventSeg>                           segs;   // 按起点升序
         std::size_t                                     next = 0;
         std::vector<Active>                             active;
+        std::vector<std::vector<Layer>>                 layerSets;  // 每个音色解析出的层
         std::vector<std::array<std::vector<float>, 10>> banks;  // 每个音色的 10 张带限表
     };
 
@@ -218,14 +234,16 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         Voice vp;
         vp.track = &t;
 
-        // 该轨用到的音色集合（轨默认 + 逐事件覆盖）
+        // 该轨用到的音色集合（轨默认 + 逐事件覆盖），及其解析出的层
         const Timbre dflt = t.timbre ? *t.timbre : cfg.timbre;
         std::vector<Timbre> timbres{dflt};
+        vp.layerSets.push_back(synth_timbre::resolveLayers(dflt));
         const auto timbreIdOf = [&](const std::optional<Timbre>& ot) -> int {
             if (!ot) return 0;
             for (std::size_t i = 0; i < timbres.size(); ++i)
                 if (timbreEq(timbres[i], *ot)) return static_cast<int>(i);
             timbres.push_back(*ot);
+            vp.layerSets.push_back(synth_timbre::resolveLayers(*ot));
             return static_cast<int>(timbres.size()) - 1;
         };
 
@@ -259,6 +277,11 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             if (t.lowpass  > 0.0) { s.lp = synth_detail::designLowpass(t.lowpass, t.lowpassQ, rate);   s.useLp = true; }
             const std::optional<AdsrConfig> ov = e.envelope ? e.envelope : t.envelope;
             s.env = effectiveEnvelope(cfg, ov, dur);
+
+            // 核层：合成方式 + 齐奏失谐倍率（每副本一个相位）
+            const Layer& core = vp.layerSets[s.timbreId][0];
+            s.coreKind = core.kind;
+            s.detune   = synth_detail::detuneFactors(core.unison, core.detuneCents);
 
             maxFrames = std::max(maxFrames, s.end);
             vp.segs.push_back(s);
@@ -318,7 +341,7 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             // 激活到达起点的事件（每事件独立相位/滤波状态）
             while (vp.next < vp.segs.size() && vp.segs[vp.next].start <= f) {
                 const EventSeg& s = vp.segs[vp.next];
-                vp.active.push_back(Active{&s, 0.0, s.hp, s.lp});
+                vp.active.push_back(Active{&s, std::vector<double>(s.detune.size(), 0.0), s.hp, s.lp});
                 ++vp.next;
             }
             // 释放已结束的事件
@@ -333,10 +356,16 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
 
                 const double dur    = static_cast<double>(s.end - s.start) / rate;
                 const double localT = static_cast<double>(f - s.start) / rate;
-                double v = synth_timbre::wavetableRead(vp.banks[s.timbreId][s.band], an.phase)
-                    * envelopeAt(localT, dur, s.env) * cfg.amplitude * s.gain;
-                an.phase += s.step;
-                an.phase -= std::floor(an.phase);
+                const auto& tbl = vp.banks[s.timbreId][s.band];
+                const std::size_t ncp = an.phase.size();
+                double osc = 0.0;
+                for (std::size_t u = 0; u < ncp; ++u) {
+                    osc += synth_timbre::wavetableRead(tbl, an.phase[u]);
+                    const double p = an.phase[u] + s.step * s.detune[u];
+                    an.phase[u] = p - std::floor(p);
+                }
+                if (ncp > 1) osc /= static_cast<double>(ncp);
+                double v = osc * envelopeAt(localT, dur, s.env) * cfg.amplitude * s.gain;
 
                 // 逐轨二阶滤波（逐事件状态；系数相同，LTI 等价）
                 if (s.useHp) v = an.hp.process(v);

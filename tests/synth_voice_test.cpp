@@ -1,6 +1,7 @@
 #include "synth/NoteSynth.hpp"
 #include "synth/Timbre.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -439,6 +440,51 @@ int main() {
         };
 
         check(rms(renderLow(0.5)) < rms(renderLow(1.0)), "low-shelf reduces low frequency content");
+    }
+
+    // 齐奏失谐：改变渲染，且电平不失控
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 44100;
+        cfg.amplitude = 0.5;
+
+        auto renderU = [&](int unison, float cents) {
+            Timbre tb; tb.wave = Wave::Saw; tb.partials = 8;
+            tb.unison = unison; tb.detuneCents = cents;
+            Track t; t.notes = {{Note::A4, 0.5}}; t.timbre = tb;
+            Song s; s.tracks = {t};
+            AudioDataBuffer buf(SampleType::S16, 1, cfg.sampleRate);
+            renderSong(s, buf, cfg);
+            return buf;
+        };
+        const AudioDataBuffer one = renderU(1, 0.0f);
+        const AudioDataBuffer det = renderU(3, 15.0f);
+        long diff = 0;
+        for (std::size_t i = 0; i < one.byteSize(); ++i) {
+            diff += std::abs(static_cast<int>(one.data()[i]) - static_cast<int>(det.data()[i]));
+        }
+        check(diff > 0, "unison detune changes render");
+
+        auto peakOf = [](const AudioDataBuffer& b) {
+            const std::size_t ss = b.bytesPerSample();
+            double p = 0.0;
+            for (std::size_t off = 0; off + ss <= b.byteSize(); off += ss) {
+                p = std::max(p, std::fabs(sample_codec::decode(b.sampleType(), b.data() + off)));
+            }
+            return p;
+        };
+        check(peakOf(det) <= 1.0, "unison stays bounded");
+    }
+
+    // detuneFactors 几何
+    {
+        const auto f1 = synth_detail::detuneFactors(1, 20.0f);
+        check(f1.size() == 1 && f1[0] == 1.0, "single voice no detune");
+        const auto f3 = synth_detail::detuneFactors(3, 20.0f);
+        check(f3.size() == 3, "three unison copies");
+        check(std::fabs(f3[1] - 1.0) < 1e-12, "center copy at unity");
+        check(f3[0] < 1.0 && f3[2] > 1.0, "outer copies detuned symmetrically");
+        check(std::fabs(f3[0] * f3[2] - 1.0) < 1e-9, "symmetric detune");
     }
 
     if (g_failures == 0) {
