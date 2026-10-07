@@ -502,6 +502,7 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                             an.phase[k] = ph - std::floor(ph);
                         }
                     }
+                    if (U > 1) osc /= static_cast<double>(U);   // 与波表路径一致：齐奏取平均
                     osc *= s.addNorm;
                 } else {
                     const auto& tbl = vp.banks[s.timbreId][s.band];
