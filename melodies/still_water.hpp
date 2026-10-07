@@ -80,6 +80,10 @@ inline std::vector<Slot> progression() {
         // VI. 余波
         q(Chord::Am), q(Chord::F), q(Chord::G), q(Chord::Am),
         q(Chord::Am), q(Chord::F), q(Chord::E), Slot{Chord::Am, 4.0},
+        // VII. 渐升 —— 渐进式上行（非严格递增，来回折返）、流动的八分音型
+        q(Chord::F),  q(Chord::G), q(Chord::Am), q(Chord::C),
+        q(Chord::F),  q(Chord::G), q(Chord::E),  q(Chord::Am),
+        q(Chord::F),  q(Chord::G), q(Chord::E),  q(Chord::Am),
     };
 }
 
@@ -172,6 +176,20 @@ inline const std::vector<ExNote>& leadLine() {
         {Note::A4, 1.50}, {Note::F4, 0.50},
         {Note::G4s, 1.00}, {Note::B4, 1.00},
         {Note::A4, 1.00}, {Note::C5, 1.00}, {Note::E5, 1.00}, {Note::B4, 1.00},
+
+        // VII. 渐升：整体上行，但以折返、跳跃推进（丰富层次），八分流动
+        {Note::A4, 0.50}, {Note::C5, 0.50}, {Note::E5, 0.50}, {Note::D5, 0.50},
+        {Note::B4, 0.50}, {Note::D5, 0.50}, {Note::G5, 0.50}, {Note::F5, 0.50},
+        {Note::A4, 0.25}, {Note::C5, 0.25}, {Note::E5, 0.50}, {Note::A5, 0.50}, {Note::E5, 0.50},
+        {Note::C5, 0.50}, {Note::E5, 0.50}, {Note::G5, 0.50}, {Note::E5, 0.50},
+        {Note::F5, 0.50}, {Note::A5, 0.50}, {Note::C6, 0.50}, {Note::A5, 0.50},
+        {Note::D5, 0.50}, {Note::F5, 0.50}, {Note::A5, 0.50}, {Note::F5, 0.50},
+        {Note::E5, 0.50}, {Note::B4, 0.50}, {Note::G4s, 0.50}, {Note::B4, 0.50},
+        {Note::C5, 0.50}, {Note::E5, 0.50}, {Note::A5, 0.50}, {Note::E5, 0.50},
+        {Note::F5, 0.50}, {Note::A5, 0.50}, {Note::C6, 0.50}, {Note::A5, 0.50},
+        {Note::G5, 0.50}, {Note::B5, 0.50}, {Note::G5, 0.50}, {Note::B5, 0.50},
+        {Note::E5, 0.50}, {Note::G5s, 0.50}, {Note::B5, 0.50}, {Note::G5s, 0.50},
+        {Note::A5, 2.00},
     };
     return line;
 }
@@ -228,14 +246,30 @@ inline Song makeStillWater() {
     bass.notes = bassLine();
     route(bass, {0, 1}, {0.75f, 0.75f});
 
-    // 铺底：三度 + 五度合并为**一条事件化复音轨**（II 起到 V 结束），
-    // 逐事件声像分开——演示"单声部复音 + 逐事件 pan/gain"。
+    // 铺底：三度 + 五度合并为**一条事件化复音轨**，逐事件声像分开。
+    // 覆盖 II..V（[8,68)）与新的 VII（[76,total)），保留 VI 余波的稀疏。
     Track pad;
     {
-        std::vector<NoteEvent> e3 = synth_event::eventsFromNotes(padLine(0, 8, total - 8));
-        std::vector<NoteEvent> e5 = synth_event::eventsFromNotes(padLine(1, 8, total - 8));
-        for (auto& e : e3) { e.pan = 0.30; e.gain *= 0.40f; }
-        for (auto& e : e5) { e.pan = 0.70; e.gain *= 0.40f; }
+        const auto buildPad = [&](int which) {
+            std::vector<NoteEvent> ev;
+            double t = 0.0;
+            for (int i = 0; i < total; ++i) {
+                const bool on = (i >= 8 && i < 68) || (i >= 76);
+                if (on) {
+                    NoteEvent e;
+                    e.note     = (which == 0) ? tones(prog[i].chord).third : tones(prog[i].chord).fifth;
+                    e.start    = t;
+                    e.duration = prog[i].seconds;
+                    e.gain     = 0.40f;
+                    e.pan      = (which == 0) ? 0.30 : 0.70;
+                    ev.push_back(e);
+                }
+                t += prog[i].seconds;
+            }
+            return ev;
+        };
+        std::vector<NoteEvent> e3 = buildPad(0);
+        std::vector<NoteEvent> e5 = buildPad(1);
         pad.events.reserve(e3.size() + e5.size());
         pad.events.insert(pad.events.end(), e3.begin(), e3.end());
         pad.events.insert(pad.events.end(), e5.begin(), e5.end());
@@ -247,8 +281,27 @@ inline Song makeStillWater() {
     octave.notes = octaveLine(40, 56);
     route(octave, {0, 1}, {0.35f, 0.35f});
 
+    // 尾声"余韵"：VII 末音上的长释音回响，缓慢淡出
+    Track tail;
+    {
+        AdsrConfig glow; glow.attack = 1.2; glow.decay = 0.0; glow.sustain = 0.55; glow.release = 3.0;
+        Timbre soft; soft.wave = Wave::Soft;
+        const auto addEcho = [&](Note n, double start, double dur, float g) {
+            NoteEvent e;
+            e.note = n; e.start = start; e.duration = dur; e.gain = g;
+            e.envelope = glow; e.timbre = soft; e.pan = 0.5;
+            tail.events.push_back(e);
+        };
+        addEcho(Note::A2, 176.0, 8.0, 0.18f);
+        addEcho(Note::A5, 176.0, 6.0, 0.28f);
+        addEcho(Note::A5, 176.8, 6.0, 0.15f);
+        addEcho(Note::A5, 177.6, 6.0, 0.08f);
+        addEcho(Note::A5, 178.4, 6.0, 0.04f);
+        tail.width = 0.9;
+    }
+
     Song song;
-    song.tracks = {lead, bass, pad, octave};
+    song.tracks = {lead, bass, pad, octave, tail};
     return song;
 }
 
