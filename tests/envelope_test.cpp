@@ -55,6 +55,15 @@ int main() {
     check(near(envelopeAt(0.5, dur, dc), 0.75, 1e-6), "ease-in decay: midpoint");
     check(near(envelopeAt(0.9, dur, dc), 0.19, 1e-6), "ease-in decay: faster near end");
 
+    // 短音且 release>=时长：必须保留起音，不能从 sustain 突入（否则爆音/click）
+    AdsrConfig shorty;
+    shorty.attack = 0.06; shorty.decay = 0.10; shorty.sustain = 0.5; shorty.release = 0.9;
+    const double T = 0.2;   // release(0.9) > 时长
+    check(near(envelopeAt(0.0,  T, shorty), 0.0,  1e-9), "short note starts at 0 (attack kept)");
+    check(envelopeAt(0.02, T, shorty) < 0.5, "short note ramps in, not a step");
+    check(near(envelopeAt(0.06, T, shorty), 1.0,  1e-6), "short note reaches peak at attack end");
+    check(near(envelopeAt(0.2,  T, shorty), 0.0,  1e-9), "short note ends at 0");
+
     // release 随时长缩放
     SynthConfig sc;
     sc.releaseProportional = true;

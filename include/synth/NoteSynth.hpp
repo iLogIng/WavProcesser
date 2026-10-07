@@ -176,10 +176,12 @@ inline double envelopeAt(double t, double duration, const AdsrConfig& cfg) {
     const double sustain = std::clamp(cfg.sustain, 0.0, 1.0);
     const double release = std::max(0.0, cfg.release);
 
-    const double r = std::min(release, duration);
-    const double remaining = duration - r;
-    const double a = std::min(attack, remaining);
-    const double d = std::min(decay, remaining - a);
+    // 先分配起音、衰减，剩余才给 release：保证短音也有完整起音，
+    // 避免 release >= 时长时把起音挤掉、音符从 sustain 突入产生爆音（瞬态 click）。
+    const double a = std::min(attack, duration);
+    const double d = std::min(decay, duration - a);
+    const double r = std::min(release, duration - a - d);
+    const double plateau = duration - a - d - r;
 
     if (t < a) {
         const double k = a > 0.0 ? t / a : 1.0;
@@ -190,14 +192,14 @@ inline double envelopeAt(double t, double duration, const AdsrConfig& cfg) {
         const double kk = (cfg.decayCurve == 1.0) ? k : std::pow(k, std::max(1e-6, cfg.decayCurve));
         return 1.0 - (1.0 - sustain) * kk;
     }
-    if (t < duration - r) {
+    if (t < a + d + plateau) {
         return sustain;
     }
     if (r > 0.0) {
         const double k = (duration - t) / r;
         return sustain * synth_detail::easeShape(k, cfg.releaseCurve);
     }
-    return sustain;
+    return 0.0;
 }
 
 inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig& cfg);
