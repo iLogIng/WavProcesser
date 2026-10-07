@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -169,6 +170,113 @@ private:
     int voices_ = 2;
 };
 
+// 低通反馈梳状滤波器（Freeverb 风格）
+class Comb {
+public:
+    void init(std::size_t n, double feedback, double damp) {
+        buf_.assign(std::max<std::size_t>(1, n), 0.0);
+        idx_ = 0; store_ = 0.0;
+        fb_ = feedback; d1_ = damp; d2_ = 1.0 - damp;
+    }
+    double process(double in) {
+        const double out = buf_[idx_];
+        store_ = out * d2_ + store_ * d1_;
+        buf_[idx_] = in + store_ * fb_;
+        idx_ = (idx_ + 1) % buf_.size();
+        return out;
+    }
+private:
+    std::vector<double> buf_; std::size_t idx_ = 0;
+    double store_ = 0.0, fb_ = 0.0, d1_ = 0.0, d2_ = 1.0;
+};
+
+class Allpass {
+public:
+    void init(std::size_t n, double feedback = 0.5) {
+        buf_.assign(std::max<std::size_t>(1, n), 0.0);
+        idx_ = 0; fb_ = feedback;
+    }
+    double process(double in) {
+        const double bufout = buf_[idx_];
+        const double out = -in + bufout;
+        buf_[idx_] = in + bufout * fb_;
+        idx_ = (idx_ + 1) % buf_.size();
+        return out;
+    }
+private:
+    std::vector<double> buf_; std::size_t idx_ = 0; double fb_ = 0.5;
+};
+
+// Freeverb：8 梳状 + 4 全通，左右声道带立体声扩展
+class Reverb {
+public:
+    void init(double rate, const ReverbParams& p) {
+        rate_  = rate;
+        scale_ = rate / 44100.0;
+        mix_   = p.mix;
+        width_ = std::clamp(p.width, 0.0, 1.0);
+
+        const int combT[8] = {1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617};
+        const int apT[4]   = {556, 441, 341, 225};
+
+        combScale_ = 0.7 + 0.6 * std::clamp(p.size, 0.0, 1.0);
+        fb_        = std::clamp(0.70 + 0.28 * std::clamp(p.decay, 0.0, 1.0), 0.0, 0.98);
+        const double damp = std::clamp(p.damping, 0.0, 1.0);
+
+        for (int i = 0; i < 8; ++i) {
+            combL_[i].init(static_cast<std::size_t>(combT[i] * scale_ * combScale_), fb_, damp);
+            combR_[i].init(static_cast<std::size_t>((combT[i] + 23) * scale_ * combScale_), fb_, damp);
+        }
+        for (int i = 0; i < 4; ++i) {
+            apL_[i].init(static_cast<std::size_t>(apT[i] * scale_));
+            apR_[i].init(static_cast<std::size_t>((apT[i] + 23) * scale_));
+        }
+
+        preSamples_ = static_cast<std::size_t>(std::max(0.0, p.predelayMs) * 0.001 * rate);
+        preCap_     = preSamples_ + 2;
+        preL_.assign(preCap_, 0.0);
+        preR_.assign(preCap_, 0.0);
+        preIdx_ = 0;
+    }
+
+    void processFrame(double* x, std::size_t chans) {
+        const double inL = x[0];
+        const double inR = (chans > 1) ? x[1] : x[0];
+
+        double pL = inL, pR = inR;
+        if (preSamples_ > 0) {
+            const std::size_t rd = (preIdx_ + preCap_ - preSamples_) % preCap_;
+            pL = preL_[rd]; pR = preR_[rd];
+            preL_[preIdx_] = inL; preR_[preIdx_] = inR;
+            preIdx_ = (preIdx_ + 1) % preCap_;
+        }
+
+        double yL = 0.0, yR = 0.0;
+        for (int i = 0; i < 8; ++i) { yL += combL_[i].process(pL); yR += combR_[i].process(pR); }
+        for (int i = 0; i < 4; ++i) { yL = apL_[i].process(yL); yR = apR_[i].process(yR); }
+
+        const double wet1 = mix_ * (width_ * 0.5 + 0.5);
+        const double wet2 = mix_ * ((1.0 - width_) * 0.5);
+        x[0] = wet1 * yL + wet2 * yR;
+        if (chans > 1) x[1] = wet1 * yR + wet2 * yL;
+    }
+
+    double tailSeconds() const {
+        const double pred = static_cast<double>(preSamples_) / rate_;
+        if (fb_ <= 0.0) return pred;
+        const double maxLen = (1617.0 + 23.0) * scale_ * combScale_;
+        return pred + (maxLen / rate_) * std::log(0.001) / std::log(fb_);
+    }
+
+private:
+    double rate_ = 44100.0, scale_ = 1.0, combScale_ = 1.0;
+    double fb_ = 0.0, mix_ = 0.0, width_ = 1.0;
+    std::array<Comb, 8>    combL_, combR_;
+    std::array<Allpass, 4> apL_, apR_;
+    std::vector<double> preL_, preR_;
+    std::size_t preIdx_ = 0, preSamples_ = 0, preCap_ = 2;
+};
+
 } // namespace synth_effect
 
 // 单个效果处理器：按 kind 分派到具体 DSP
@@ -178,13 +286,14 @@ public:
         kind_ = e.kind;
         if (e.kind == EffectKind::Delay)       delay_.init(rate, e.delay);
         else if (e.kind == EffectKind::Chorus) chorus_.init(rate, e.chorus);
+        else if (e.kind == EffectKind::Reverb) reverb_.init(rate, e.reverb);
     }
 
     void processFrame(double* x, std::size_t chans) {
         switch (kind_) {
             case EffectKind::Delay:  delay_.processFrame(x, chans); break;
             case EffectKind::Chorus: chorus_.processFrame(x, chans); break;
-            case EffectKind::Reverb:
+            case EffectKind::Reverb: reverb_.processFrame(x, chans); break;
             default: break;
         }
     }
@@ -193,6 +302,7 @@ public:
         switch (kind_) {
             case EffectKind::Delay:  return delay_.tailSeconds();
             case EffectKind::Chorus: return chorus_.tailSeconds();
+            case EffectKind::Reverb: return reverb_.tailSeconds();
             default: return 0.0;
         }
     }
@@ -201,4 +311,5 @@ private:
     EffectKind kind_ = EffectKind::Delay;
     synth_effect::Delay  delay_;
     synth_effect::Chorus chorus_;
+    synth_effect::Reverb reverb_;
 };

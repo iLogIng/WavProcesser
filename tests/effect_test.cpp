@@ -132,6 +132,39 @@ int main() {
         check(diff > 0, "chorus changes render");
     }
 
+    // 混响：尾音随 decay 增大而变长，且整体有界
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 8000;
+        cfg.amplitude = 0.5;
+        cfg.dcBlock = false;
+        cfg.toneHigh = 0.0;
+        cfg.toneLow = 0.0;
+
+        auto renderRev = [&](double decay) {
+            Effect r;
+            r.kind = EffectKind::Reverb;
+            r.reverb.size = 0.8;
+            r.reverb.decay = decay;
+            r.reverb.damping = 0.3;
+            r.reverb.predelayMs = 0.0;
+            r.reverb.mix = 1.0;
+            r.reverb.width = 1.0;
+            SynthConfig c = cfg;
+            c.bus = { r };
+            Track t; t.notes = {{Note::A4, 0.03}}; t.sends = {1.0f};
+            Song s; s.tracks = {t};
+            return renderMono(s, c);
+        };
+
+        const auto low  = renderRev(0.3);
+        const auto high = renderRev(0.9);
+        check(energyWindow(high, 8000.0, 0.05, 0.20) > 0.0, "reverb tail present");
+        check(energyWindow(high, 8000.0, 0.30, 0.50) > energyWindow(low, 8000.0, 0.30, 0.50),
+              "reverb: larger decay -> longer tail");
+        check(high.size() / 8000.0 > 0.4, "reverb extends output");
+    }
+
     if (g_failures == 0) {
         std::printf("effect_test: all passed\n");
     }
