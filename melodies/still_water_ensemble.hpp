@@ -18,13 +18,16 @@ namespace still_water_ensemble {
 inline Timbre pianoTimbre() {
     Timbre t;
     const double B = 0.0004;   // 非谐性系数
-    const float  amps[] = {1.00f, 0.55f, 0.35f, 0.22f, 0.14f, 0.10f, 0.07f, 0.05f};
-    for (int n = 1; n <= 8; ++n) {
+    const float  amps[] = {1.00f, 0.60f, 0.40f, 0.27f, 0.19f, 0.14f,
+                           0.10f, 0.075f, 0.055f, 0.040f, 0.030f, 0.022f};
+    for (int n = 1; n <= 12; ++n) {
         const double ratio = static_cast<double>(n) * std::sqrt(1.0 + B * n * n);
         t.custom.push_back({ratio, amps[n - 1]});
     }
-    t.spectralDecay     = 0.7;   // 高音延时更长，避免高音尖锐
-    t.spectralDecayTime = 2.5;
+    t.spectralDecay     = 0.8;   // 高音延时更长，避免高音尖锐
+    t.spectralDecayTime = 2.2;
+    t.unison            = 2;     // 同音多弦微失谐 → 拍频/厚度，避免衰减成单一正弦
+    t.detuneCents       = 1.6f;
     return t;
 }
 
