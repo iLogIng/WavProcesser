@@ -24,11 +24,9 @@ inline Timbre pianoTimbre() {
         const double ratio = static_cast<double>(n) * std::sqrt(1.0 + B * n * n);
         t.custom.push_back({ratio, amps[n - 1]});
     }
-    t.spectralDecay     = 0.9;   // 高次更快衰减（钢琴的亮度衰减），但不至于尖锐
+    t.spectralDecay     = 0.9;   // 逐分音：高次更快衰减（钢琴的亮度衰减）
     t.spectralDecayTime = 1.8;
-    t.unison            = 2;     // 同音多弦：极微失谐，只有很慢的轻微拍频，不像弦乐群
-    t.detuneCents       = 0.5f;
-    return t;
+    return t;   // 单弦、无齐奏失谐，避免弦乐群的味道
 }
 
 inline Timbre violinTimbre() {
@@ -58,11 +56,11 @@ inline Song makeStillWaterEnsemble() {
     const Timbre violin = violinTimbre();
     const Timbre cello  = celloTimbre();
 
-    // 钢琴：较短的 S 起音（更像槌击）→ 峰后"先慢后快"衰减 → S 收音
+    // 钢琴：短 S 起音（槌击）→ 峰后持续衰减到近零（无平台 sustain），避免电子式延音
     AdsrConfig pianoEnv;
-    pianoEnv.attack = 0.030; pianoEnv.attackCurve = 3.0;
-    pianoEnv.decay  = 2.5;   pianoEnv.decayCurve  = 2.0;
-    pianoEnv.sustain = 0.20; pianoEnv.release = 0.80; pianoEnv.releaseCurve = 3.0;
+    pianoEnv.attack = 0.025; pianoEnv.attackCurve = 3.0;
+    pianoEnv.decay  = 2.0;   pianoEnv.decayCurve  = 2.0;
+    pianoEnv.sustain = 0.0;  pianoEnv.release = 0.40; pianoEnv.releaseCurve = 3.0;
     // 弦乐：更长的 S 起音（波峰更晚）、保持更久，再 S 收音
     AdsrConfig bowEnv;
     bowEnv.attack = 0.35; bowEnv.attackCurve = 3.0;
