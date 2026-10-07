@@ -39,8 +39,11 @@ local/           本地忽略资产（不入库）
 - 总线处理：`humanize` 抖动、`autoGain` 自动增益、`stereoSpread`（Haas 纵深）、
   高低频搁架 `toneHigh`/`toneLow`、DC 阻断、`bus` 效果链，以及削峰模式
   `clipMode`（`Hard`/`SoftClip`/`Lookahead`）。
-- 示例由 `melodies/melodies.hpp` 统一汇总（含《静水》原版及其三重奏改编
-  `still_water_ensemble`：钢琴主旋律 + 小提琴/大提琴）。
+- 示例由 `melodies/melodies.hpp` 统一汇总（含《静水》原版、三重奏改编
+  `still_water_ensemble`，以及**分谱版** `still_water_orchestral`：钢琴主旋律+伴奏、
+  小提琴副旋律/叠奏、大提琴低音）。
+- 乐理与配器笔记：`docs/music-theory-and-composition.md`（和声/对位/曲式）与
+  `docs/ensemble-orchestration.md`（配器/编曲/合奏）。
 
 ### 和弦
 
