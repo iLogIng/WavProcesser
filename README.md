@@ -37,8 +37,9 @@ local/           本地忽略资产（不入库）
 - 总线处理：`humanize` 抖动、`autoGain` 自动增益、`stereoSpread`（Haas 纵深）、
   高低频搁架 `toneHigh`/`toneLow`、DC 阻断、`bus` 效果链，以及削峰模式
   `clipMode`（`Hard`/`SoftClip`/`Lookahead`）。
-- 示例由 `melodies/melodies.hpp` 统一汇总（含《静水》原版及其钢琴版 `still_water_piano`、
-  弦乐版 `still_water_violin`）。
+- 示例由 `melodies/melodies.hpp` 统一汇总（含《静水》原版及改编：钢琴版
+  `still_water_piano`、弦乐版 `still_water_violin`、钢琴主旋律＋弦乐铺底
+  `still_water_ensemble`）。
 
 ### 和弦
 

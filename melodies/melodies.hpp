@@ -8,6 +8,7 @@
 #include "still_water.hpp"
 #include "still_water_piano.hpp"
 #include "still_water_violin.hpp"
+#include "still_water_ensemble.hpp"
 #include "borrowed_time.hpp"
 #include "ebb_and_flow.hpp"
 #include "subject_and_answer.hpp"
