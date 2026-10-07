@@ -55,16 +55,16 @@ inline Song makeStillWaterEnsemble() {
     const Timbre violin = violinTimbre();
     const Timbre cello  = celloTimbre();
 
-    // 钢琴：敲击型——快起音后"先慢后快"地衰减（decayCurve>1），避免太"实"
+    // 钢琴：短 S 起音 → 峰后"先慢后快"衰减（decayCurve>1）→ S 收音（缓出）
     AdsrConfig pianoEnv;
-    pianoEnv.attack = 0.010; pianoEnv.attackCurve = 1.3;
+    pianoEnv.attack = 0.060; pianoEnv.attackCurve = 3.0;
     pianoEnv.decay  = 3.0;   pianoEnv.decayCurve  = 2.0;
-    pianoEnv.sustain = 0.22; pianoEnv.release = 0.80;
-    // 弦乐：拉弦型——慢起弓隆起（渐入）后能量持续回落到一个低值（渐出）
+    pianoEnv.sustain = 0.22; pianoEnv.release = 0.90; pianoEnv.releaseCurve = 3.0;
+    // 弦乐：更长的 S 起音（波峰更晚）、保持更久，再 S 收音
     AdsrConfig bowEnv;
-    bowEnv.attack = 0.35; bowEnv.attackCurve = 2.2;
-    bowEnv.decay  = 1.0;  bowEnv.sustain = 0.28;
-    bowEnv.release = 0.70; bowEnv.releaseCurve = 1.4;
+    bowEnv.attack = 0.35; bowEnv.attackCurve = 3.0;
+    bowEnv.decay  = 1.2;  bowEnv.sustain = 0.35;
+    bowEnv.release = 1.00; bowEnv.releaseCurve = 3.0;
 
     // 0. 主旋律 -> 钢琴（主角；略晚于弦乐起音，让弦乐先托住）
     for (auto& n : s.tracks[0].notes) n.gain *= 0.85f;
