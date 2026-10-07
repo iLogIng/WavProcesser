@@ -26,7 +26,8 @@ local/           本地忽略资产（不入库）
 ## 合成与多轨模型
 
 - `SynthConfig` / `AdsrConfig`：可配置 ADSR 包络（attack/decay/sustain/release），
-  支持 release 随音符时长缩放（`releaseProportional`）。
+  支持 release 随音符时长缩放（`releaseProportional`）；`attackCurve`/`releaseCurve`
+  控制起音/收音的弯曲度（`>1` 渐入渐出＝拉弦，`1` 线性，敲击类自然衰减）。
 - `renderMelody()`：单条旋律渲染到所有通道。
 - `Track` / `Song`：`Song` 由多条 `Track` 组成；每条 `Track` 是一个（可复音的）声部，拥有
   音色（`timbre`：Sine/Triangle/Saw/SawSoft/Square/Pulse25/Organ/Bell/Soft 及自定义分音）、
@@ -37,9 +38,8 @@ local/           本地忽略资产（不入库）
 - 总线处理：`humanize` 抖动、`autoGain` 自动增益、`stereoSpread`（Haas 纵深）、
   高低频搁架 `toneHigh`/`toneLow`、DC 阻断、`bus` 效果链，以及削峰模式
   `clipMode`（`Hard`/`SoftClip`/`Lookahead`）。
-- 示例由 `melodies/melodies.hpp` 统一汇总（含《静水》原版及改编：钢琴版
-  `still_water_piano`、弦乐版 `still_water_violin`、钢琴主旋律＋弦乐铺底
-  `still_water_ensemble`）。
+- 示例由 `melodies/melodies.hpp` 统一汇总（含《静水》原版及其三重奏改编
+  `still_water_ensemble`：钢琴主旋律 + 小提琴/大提琴）。
 
 ### 和弦
 
@@ -101,7 +101,7 @@ bell.spectralDecayTime = 1.0;
 Timbre pad;                  // 齐奏加厚
 pad.wave = Wave::Saw; pad.unison = 3; pad.detuneCents = 8.0f;
 
-Timbre piano;                // 轻微非谐 + 亮度衰减（见 still_water_piano）
+Timbre piano;                // 轻微非谐 + 亮度衰减（见 still_water_ensemble）
 piano.custom = {{1.0,1.0f},{2.0008,0.55f},{3.0054,0.35f}};
 ```
 
