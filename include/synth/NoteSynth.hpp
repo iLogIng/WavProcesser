@@ -172,7 +172,8 @@ inline double envelopeAt(double t, double duration, const AdsrConfig& cfg) {
     const double d = std::min(decay, remaining - a);
 
     if (t < a) {
-        return a > 0.0 ? t / a : 1.0;
+        const double k = a > 0.0 ? t / a : 1.0;
+        return (cfg.attackCurve == 1.0) ? k : std::pow(k, std::max(1e-6, cfg.attackCurve));
     }
     if (t < a + d) {
         const double k = d > 0.0 ? (t - a) / d : 1.0;
@@ -182,7 +183,9 @@ inline double envelopeAt(double t, double duration, const AdsrConfig& cfg) {
         return sustain;
     }
     if (r > 0.0) {
-        return sustain * (duration - t) / r;
+        const double k = std::clamp((duration - t) / r, 0.0, 1.0);
+        return (cfg.releaseCurve == 1.0) ? sustain * k
+                                         : sustain * std::pow(k, std::max(1e-6, cfg.releaseCurve));
     }
     return sustain;
 }
