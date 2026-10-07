@@ -64,11 +64,16 @@ inline Song makeStillWaterEnsemble() {
     pianoEnv.attack = 0.025; pianoEnv.attackCurve = 3.0;
     pianoEnv.decay  = 2.0;   pianoEnv.decayCurve  = 2.0;
     pianoEnv.sustain = 0.0;  pianoEnv.release = 0.40; pianoEnv.releaseCurve = 3.0;
-    // 弦乐：更长的 S 起音（波峰更晚）、保持更久，再 S 收音
-    AdsrConfig bowEnv;
-    bowEnv.attack = 0.35; bowEnv.attackCurve = 3.0;
-    bowEnv.decay  = 1.2;  bowEnv.sustain = 0.35;
-    bowEnv.release = 1.00; bowEnv.releaseCurve = 3.0;
+    // 小提琴：中等 S 起音（波峰稍晚）、保持、S 收音
+    AdsrConfig violinEnv;
+    violinEnv.attack = 0.35; violinEnv.attackCurve = 3.0;
+    violinEnv.decay  = 1.2;  violinEnv.sustain = 0.35;
+    violinEnv.release = 1.00; violinEnv.releaseCurve = 3.0;
+    // 大提琴：更长的 S 起音 + 高保持，做连续、密铺的底色
+    AdsrConfig celloEnv;
+    celloEnv.attack = 0.70; celloEnv.attackCurve = 3.0;
+    celloEnv.decay  = 0.0;  celloEnv.sustain = 0.95;
+    celloEnv.release = 0.90; celloEnv.releaseCurve = 2.0;
 
     // 方法 A：钢琴主旋律降八度（落进中音区），小提琴铺底/八度升八度，分层为
     // 大提琴(低) – 钢琴(中) – 小提琴(高)。
@@ -85,31 +90,37 @@ inline Song makeStillWaterEnsemble() {
     for (auto& n : s.tracks[3].notes) n.note = still_water::transpose(n.note, 12);   // 八度加厚升八度
     for (auto& e : s.tracks[2].events) e.note = still_water::transpose(e.note, 12);  // 铺底升八度
 
-    // 1. 低音 -> 大提琴（背景氛围，压低音量）
+    // 1. 低音 -> 大提琴：把低音铺成连续、密铺的底色
     s.tracks[1].timbre = cello;
-    s.tracks[1].envelope = bowEnv;
+    s.tracks[1].envelope = celloEnv;
     s.tracks[1].highpass = 80.0;
     s.tracks[1].lowpass = 1400.0;
     s.tracks[1].width = 0.20;
     for (auto& g : s.tracks[1].gains) g *= 0.48f;
+    // 音符延长，使释放与下一个低音交叠（legato），底色不断层
+    {
+        std::vector<NoteEvent> ev = synth_event::eventsFromNotes(s.tracks[1].notes);
+        for (auto& e : ev) e.duration += 0.70;
+        s.tracks[1].events = std::move(ev);
+    }
 
     // 2. 铺底（三度/五度）-> 小提琴（背景氛围，压低音量）
     s.tracks[2].timbre = violin;
-    s.tracks[2].envelope = bowEnv;
+    s.tracks[2].envelope = violinEnv;
     s.tracks[2].highpass = 200.0;
     s.tracks[2].lowpass = 4200.0;
     for (auto& e : s.tracks[2].events) e.gain *= 0.5f;
 
     // 3. 高潮八度加厚 -> 小提琴（背景氛围，压低音量）
     s.tracks[3].timbre = violin;
-    s.tracks[3].envelope = bowEnv;
+    s.tracks[3].envelope = violinEnv;
     s.tracks[3].lowpass = 6000.0;
     for (auto& g : s.tracks[3].gains) g *= 0.48f;
 
     // 4. 余韵 -> 小提琴渐起渐落（背景）
     for (auto& e : s.tracks[4].events) {
         e.timbre = violin;
-        e.envelope = bowEnv;
+        e.envelope = violinEnv;
         e.gain *= 0.5f;
     }
 
