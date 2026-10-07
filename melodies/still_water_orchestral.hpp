@@ -235,11 +235,11 @@ inline Song makeStillWaterOrchestral() {
     pianoEnv.attack = 0.025; pianoEnv.attackCurve = 3.0;
     pianoEnv.decay  = 2.0;   pianoEnv.decayCurve  = 2.0;
     pianoEnv.sustain = 0.0;  pianoEnv.release = 0.40; pianoEnv.releaseCurve = 3.0;
-    // 小提琴：拉弦副旋律（中起音能"说话"，长音可保持）
+    // 小提琴：拉弦副旋律（中起音能"说话"；峰后较快回落到较低电平，不停在高位）
     AdsrConfig vlnEnv;
     vlnEnv.attack = 0.30; vlnEnv.attackCurve = 2.2;
-    vlnEnv.decay  = 0.40; vlnEnv.decayCurve = 2.0; vlnEnv.sustain = 0.72;
-    vlnEnv.release = 0.90; vlnEnv.releaseCurve = 2.5;
+    vlnEnv.decay  = 0.55; vlnEnv.decayCurve = 2.0; vlnEnv.sustain = 0.45;
+    vlnEnv.release = 0.80; vlnEnv.releaseCurve = 2.5;
     // 大提琴：低音线（较短起音使走动音清晰，长音仍托底）
     AdsrConfig vcEnv;
     vcEnv.attack = 0.18; vcEnv.attackCurve = 2.0;
@@ -269,7 +269,7 @@ inline Song makeStillWaterOrchestral() {
     vln.highpass = 220.0; vln.lowpass = 2900.0; vln.width = 0.6;
     {
         std::vector<NoteEvent> ev = synth_event::eventsFromNotes(violinLine());
-        for (auto& e : ev) { e.duration += 0.5; e.gain *= 0.6f; }
+        for (auto& e : ev) { e.duration += 0.5; e.gain *= 0.5f; }
         vln.events = std::move(ev);
     }
     song.tracks.push_back(std::move(vln));
