@@ -37,15 +37,16 @@ int main() {
     check(near(envelopeAt(0.5,   dur, adsr), 0.5, 1e-6),  "sustain plateau");
     check(near(envelopeAt(0.95,  dur, adsr), 0.25, 1e-6), "release ramp");
 
-    // 曲线：attackCurve>1 起音更缓（渐入，前段压低）；releaseCurve>1 收音前段保持更久
+    // S 曲线：attackCurve/releaseCurve>1 → 两端缓、中间陡（变化率渐大后渐小）
     AdsrConfig curved;
     curved.attack = 0.4; curved.decay = 0.0; curved.sustain = 1.0; curved.release = 0.2;
     curved.attackCurve = 2.0; curved.releaseCurve = 2.0;
-    check(near(envelopeAt(0.1,  dur, curved), 0.0625, 1e-6), "ease-in attack at 25%");
-    check(near(envelopeAt(0.2,  dur, curved), 0.25,   1e-6), "ease-in attack at 50%");
-    check(near(envelopeAt(0.36, dur, curved), 0.81,   1e-6), "ease-in attack at 90%");
-    check(near(envelopeAt(0.9,  dur, curved), 0.25,   1e-6), "ease-out release at 50%");
-    check(near(envelopeAt(0.95, dur, curved), 0.0625, 1e-6), "ease-out release at 25%");
+    check(near(envelopeAt(0.1,  dur, curved), 0.1,     1e-6), "S attack at 25%");
+    check(near(envelopeAt(0.2,  dur, curved), 0.5,     1e-6), "S attack midpoint");
+    check(near(envelopeAt(0.36, dur, curved), 0.9878049, 1e-5), "S attack near peak");
+    check(near(envelopeAt(0.9,  dur, curved), 0.5,     1e-6), "S release midpoint");
+    check(near(envelopeAt(0.95, dur, curved), 0.1,     1e-6), "S release early is gentle");
+    check(envelopeAt(0.1, dur, curved) < 0.25, "S attack slower than linear early");
 
     // decayCurve>1：达峰后先慢后快（变化率从小到大）
     AdsrConfig dc;

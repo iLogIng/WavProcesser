@@ -69,6 +69,16 @@ inline double softClip(double x) {
     return std::tanh(x);
 }
 
+// 缓入缓出 S 曲线（变化率渐大后渐小）：c=1 线性；c>1 两端更缓、中间更陡
+inline double easeShape(double k, double c) {
+    if (c == 1.0) return k;
+    k = std::clamp(k, 0.0, 1.0);
+    const double e = std::max(1e-6, c);
+    const double a = std::pow(k, e);
+    const double b = std::pow(1.0 - k, e);
+    return a / (a + b);
+}
+
 // 齐奏失谐：把 [−cents, +cents] 均分到 unison 个副本（unison=1 → {1.0}）
 inline std::vector<double> detuneFactors(int unison, float cents) {
     unison = std::max(1, unison);
@@ -173,7 +183,7 @@ inline double envelopeAt(double t, double duration, const AdsrConfig& cfg) {
 
     if (t < a) {
         const double k = a > 0.0 ? t / a : 1.0;
-        return (cfg.attackCurve == 1.0) ? k : std::pow(k, std::max(1e-6, cfg.attackCurve));
+        return synth_detail::easeShape(k, cfg.attackCurve);
     }
     if (t < a + d) {
         const double k = d > 0.0 ? (t - a) / d : 1.0;
@@ -184,9 +194,8 @@ inline double envelopeAt(double t, double duration, const AdsrConfig& cfg) {
         return sustain;
     }
     if (r > 0.0) {
-        const double k = std::clamp((duration - t) / r, 0.0, 1.0);
-        return (cfg.releaseCurve == 1.0) ? sustain * k
-                                         : sustain * std::pow(k, std::max(1e-6, cfg.releaseCurve));
+        const double k = (duration - t) / r;
+        return sustain * synth_detail::easeShape(k, cfg.releaseCurve);
     }
     return sustain;
 }
