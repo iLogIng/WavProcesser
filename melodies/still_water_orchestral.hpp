@@ -162,15 +162,6 @@ inline std::vector<NoteEvent> celloPart() {
 inline std::vector<ExNote> violinLine() {
     const auto prog = still_water::progression();
     const int n = static_cast<int>(prog.size());
-    const auto starts = slotStarts();
-    const auto bySlot = melodyBySlot(starts, n);
-
-    const auto avgPitch = [](const std::vector<ExNote>& v) -> int {
-        long sum = 0; int cnt = 0;
-        for (const auto& m : v)
-            if (m.note != Note::Rest && m.seconds > 0.0) { sum += static_cast<int>(m.note); ++cnt; }
-        return cnt ? static_cast<int>(sum / cnt) : -1;
-    };
 
     std::vector<ExNote> out;
     int prev = 72;      // C5
@@ -186,33 +177,38 @@ inline std::vector<ExNote> violinLine() {
         else if (i >= 40 && i < 56)                         role = Active;      // IV
         else if (i >= 68 && i < 76)                         role = Rest;        // VI（大提琴独奏）
         else                                                role = Blend;       // VII
-        if (role == Rest) continue;
+        // 休止也要占位，保持整条轨的时间对齐（否则 eventsFromNotes 会把后续音提前）
+        if (role == Rest) { out.push_back({Note::Rest, s}); lastEmit = i; continue; }
 
-        const Note c1 = foldTo(still_water::transpose(t.third, 12), 67, 74);
-        const Note c2 = foldTo(still_water::transpose(t.fifth, 12), 67, 74);
+        // 候选：三度/五度/根音各升八度，折进**整八度**窗口 [G4, F#5]（每个音级只落一次，
+        // 避免旧代码 7 半音窗口"折叠过头"造成大跳）。
+        const Note cand[3] = {
+            foldTo(still_water::transpose(t.third, 12), 67, 78),
+            foldTo(still_water::transpose(t.fifth, 12), 67, 78),
+            foldTo(still_water::transpose(t.root,  12), 67, 78),
+        };
+        const auto nearestTo = [&](int p, int skip) -> int {
+            int best = -1, bd = 9999;
+            for (int k = 0; k < 3; ++k) {
+                if (k == skip) continue;
+                const int d = std::abs(static_cast<int>(cand[k]) - p);
+                if (d < bd) { bd = d; best = k; }
+            }
+            return best;
+        };
 
         if (role == Active) {
-            // 与钢琴旋律反向：钢琴上行→取较低候选；下行→取较高候选
-            const int cur  = avgPitch(bySlot[static_cast<std::size_t>(i)]);
-            const int pre  = avgPitch(bySlot[static_cast<std::size_t>(i > 0 ? i - 1 : 0)]);
-            const int d    = (cur >= 0 && pre >= 0) ? cur - pre : 0;
-            const bool c1hi = static_cast<int>(c1) >= static_cast<int>(c2);
-            const Note hi = c1hi ? c1 : c2;
-            const Note lo = c1hi ? c2 : c1;
-            const Note first  = (d >= 0) ? lo : hi;
-            const Note second = (first == c1) ? c2 : c1;
-            out.push_back({first,  s * 0.5});
-            out.push_back({second, s * 0.5});
-            prev = static_cast<int>(second);
+            // 同 slot 两音：都取"离前音最近"者，保证平滑
+            const int k1 = nearestTo(prev, -1);
+            const int k2 = nearestTo(static_cast<int>(cand[k1]), k1);
+            out.push_back({cand[k1], s * 0.5});
+            out.push_back({cand[k2], s * 0.5});
+            prev = static_cast<int>(cand[k2]);
             lastEmit = i;
-        } else {   // Dialogue / Blend：就近，同音则连接
-            if (role == Dialogue) {
-                bool pianoActive = false;
-                for (const auto& m : bySlot[static_cast<std::size_t>(i)])
-                    if (m.note != Note::Rest && m.seconds > 0.0) { pianoActive = true; break; }
-                if (pianoActive) continue;                   // 留白
-            }
-            const Note pick = (std::abs(static_cast<int>(c1) - prev) <= std::abs(static_cast<int>(c2) - prev)) ? c1 : c2;
+        } else {   // Dialogue / Blend：就近取音，同音则连接
+            // 对话：逢双 slot 留白，逢单 slot 应答（与钢琴形成一问一答的留白）
+            if (role == Dialogue && (i % 2 == 0)) { out.push_back({Note::Rest, s}); lastEmit = i; continue; }
+            const Note pick = cand[nearestTo(prev, -1)];
             if (lastEmit == i - 1 && !out.empty() && out.back().note == pick && out.back().note != Note::Rest) {
                 out.back().seconds += s;
             } else {
@@ -230,7 +226,8 @@ inline Song makeStillWaterOrchestral() {
 
     Timbre piano  = still_water_ensemble::pianoTimbre();
     Timbre violin = still_water_ensemble::violinTimbre();
-    violin.vibratoCents = 16.0;   // 收敛揉弦，避免抢戏
+    violin.partials = 10;         // 减少高次，线条更聚拢、不尖
+    violin.vibratoCents = 10.0;   // 保留揉弦，但更收敛
     Timbre cello  = still_water_ensemble::celloTimbre();
 
     // 钢琴：敲击型（快起音、先慢后快衰减、S 收音）
@@ -269,7 +266,7 @@ inline Song makeStillWaterOrchestral() {
     // 小提琴：对话式副旋律 / 柔和的背景融入（事件轨 + 连奏交叠）
     Track vln;
     vln.timbre = violin; vln.envelope = vlnEnv;
-    vln.highpass = 220.0; vln.lowpass = 3800.0; vln.width = 0.6;
+    vln.highpass = 220.0; vln.lowpass = 2900.0; vln.width = 0.6;
     {
         std::vector<NoteEvent> ev = synth_event::eventsFromNotes(violinLine());
         for (auto& e : ev) { e.duration += 0.5; e.gain *= 0.6f; }
