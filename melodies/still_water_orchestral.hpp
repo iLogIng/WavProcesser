@@ -204,13 +204,13 @@ inline std::vector<ExNote> violinLine() {
             // 取**目标方向上最远的和弦音**（跳跃不超过大六度 9 半音）——由小提琴提供"跃动"。
             int bestK = -1;
             if (role == Dialogue) {
-                const int target = 69 + static_cast<int>(std::lround(9.0 * std::sin(synth_timbre::kTwoPi * ans / 4.0)));
+                const int target = 69 + static_cast<int>(std::lround(5.0 * std::sin(synth_timbre::kTwoPi * ans / 4.0)));
                 for (int k = 0; k < 3; ++k) {
                     const int move = static_cast<int>(cand[k]) - prev;
                     if (target >= prev) {
-                        if (move >= 0 && move <= 9 && (bestK < 0 || cand[k] > cand[bestK])) bestK = k;
+                        if (move >= 0 && move <= 5 && (bestK < 0 || cand[k] > cand[bestK])) bestK = k;
                     } else {
-                        if (move <= 0 && move >= -9 && (bestK < 0 || cand[k] < cand[bestK])) bestK = k;
+                        if (move <= 0 && move >= -5 && (bestK < 0 || cand[k] < cand[bestK])) bestK = k;
                     }
                 }
             }
@@ -256,11 +256,12 @@ inline Song makeStillWaterOrchestral() {
 
     Song song;
 
-    // 钢琴右手：主旋律
+    // 钢琴右手：主旋律（前景，音量最强）
     Track mel;
     mel.notes = pianoMelody();
     mel.timbre = piano; mel.envelope = pianoEnv;
     mel.lowpass = 6500.0; mel.width = 0.5;
+    for (auto& n : mel.notes) n.gain *= 1.20f;
     song.tracks.push_back(std::move(mel));
 
     // 钢琴左手：分解和弦伴奏（略早进入以托住旋律）
@@ -268,7 +269,7 @@ inline Song makeStillWaterOrchestral() {
     fig.events = pianoFiguration();
     fig.timbre = piano; fig.envelope = pianoEnv;
     fig.lowpass = 3200.0; fig.width = 0.35;
-    for (auto& n : fig.events) n.gain *= 0.9f;
+    for (auto& n : fig.events) n.gain *= 0.81f;   // 伴奏 ~0.34，退居其次
     song.tracks.push_back(std::move(fig));
 
     // 小提琴：对话式副旋律 / 柔和的背景融入（事件轨 + 连奏交叠）
@@ -277,7 +278,7 @@ inline Song makeStillWaterOrchestral() {
     vln.highpass = 220.0; vln.lowpass = 2900.0; vln.width = 0.6;
     {
         std::vector<NoteEvent> ev = synth_event::eventsFromNotes(violinLine());
-        for (auto& e : ev) { e.duration += 0.5; e.gain *= 0.5f; }
+        for (auto& e : ev) { e.duration += 0.5; e.gain *= 0.40f; }
         vln.events = std::move(ev);
     }
     song.tracks.push_back(std::move(vln));
@@ -287,11 +288,14 @@ inline Song makeStillWaterOrchestral() {
     vc.timbre = cello; vc.envelope = vcEnv;
     vc.highpass = 70.0; vc.lowpass = 1800.0; vc.width = 0.2;
     vc.events = celloPart();
-    for (auto& e : vc.events) if (e.duration >= 1.5) e.duration += 0.5;   // 长音交叠
+    for (auto& e : vc.events) {
+        e.gain *= 0.61f;                        // 铺底 ~0.55，退居背景
+        if (e.duration >= 1.5) e.duration += 0.5;   // 长音交叠
+    }
     song.tracks.push_back(std::move(vc));
 
     // 整体电平
-    const float master = 1.2f;
+    const float master = 1.0f;
     for (auto& tr : song.tracks) {
         for (auto& g : tr.gains)  g *= master;
         for (auto& n : tr.notes)  n.gain *= master;
