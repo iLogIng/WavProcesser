@@ -45,7 +45,7 @@ inline Timbre violinTimbre() {
 inline Timbre celloTimbre() {
     Timbre t;
     t.wave          = Wave::SawSoft;
-    t.partials      = 10;      // 稍暗
+    t.partials      = 13;      // 更厚实
     t.vibratoHz     = 4.5;
     t.vibratoCents  = 16.0;
     t.vibratoDelay  = 0.30;
@@ -64,9 +64,9 @@ inline Song makeStillWaterEnsemble() {
     pianoEnv.attack = 0.025; pianoEnv.attackCurve = 3.0;
     pianoEnv.decay  = 2.0;   pianoEnv.decayCurve  = 2.0;
     pianoEnv.sustain = 0.0;  pianoEnv.release = 0.40; pianoEnv.releaseCurve = 3.0;
-    // 小提琴：中等 S 起音（波峰稍晚）、保持、S 收音
+    // 小提琴：更长的 S 起音（减少突兀感）、保持、S 收音
     AdsrConfig violinEnv;
-    violinEnv.attack = 0.35; violinEnv.attackCurve = 3.0;
+    violinEnv.attack = 0.50; violinEnv.attackCurve = 3.0;
     violinEnv.decay  = 1.2;  violinEnv.sustain = 0.35;
     violinEnv.release = 1.00; violinEnv.releaseCurve = 3.0;
     // 大提琴：更长的 S 起音 + 高保持，做连续、密铺的底色
@@ -94,9 +94,9 @@ inline Song makeStillWaterEnsemble() {
     s.tracks[1].timbre = cello;
     s.tracks[1].envelope = celloEnv;
     s.tracks[1].highpass = 80.0;
-    s.tracks[1].lowpass = 1400.0;
+    s.tracks[1].lowpass = 1800.0;
     s.tracks[1].width = 0.20;
-    for (auto& g : s.tracks[1].gains) g *= 0.48f;
+    for (auto& g : s.tracks[1].gains) g *= 0.62f;
     // 音符延长，使释放与下一个低音交叠（legato），底色不断层
     {
         std::vector<NoteEvent> ev = synth_event::eventsFromNotes(s.tracks[1].notes);
@@ -122,6 +122,14 @@ inline Song makeStillWaterEnsemble() {
         e.timbre = violin;
         e.envelope = violinEnv;
         e.gain *= 0.5f;
+    }
+
+    // 整体电平上调
+    const float master = 1.25f;
+    for (auto& tr : s.tracks) {
+        for (auto& g : tr.gains)  g *= master;
+        for (auto& n : tr.notes)  n.gain *= master;
+        for (auto& e : tr.events) e.gain *= master;
     }
 
     return s;
