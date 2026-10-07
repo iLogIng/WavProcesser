@@ -487,6 +487,50 @@ int main() {
         check(std::fabs(f3[0] * f3[2] - 1.0) < 1e-9, "symmetric detune");
     }
 
+    // 噪声层：白/粉/棕 的频谱倾斜（镜像差隔离噪声分量）
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 44100;
+        cfg.amplitude = 0.5;
+        cfg.dcBlock = false;
+        cfg.toneHigh = 0.0;
+        cfg.toneLow = 0.0;
+
+        auto renderN = [&](int color, bool noiseOn) {
+            Timbre tb; tb.wave = Wave::Sine;
+            if (noiseOn) { tb.noise = 1.0f; tb.noiseColor = static_cast<NoiseColor>(color); }
+            Track t; t.notes = {{Note::A4, 1.0}}; t.timbre = tb;
+            Song s; s.tracks = {t};
+            AudioDataBuffer buf(SampleType::S16, 1, cfg.sampleRate);
+            renderSong(s, buf, cfg);
+            return buf;
+        };
+        const AudioDataBuffer base = renderN(0, false);
+        auto hfRatio = [&](const AudioDataBuffer& full) {
+            const std::size_t ss = full.bytesPerSample();
+            double e = 0.0, d = 0.0, prev = 0.0; bool first = true;
+            for (std::size_t off = 0; off + ss <= base.byteSize() && off + ss <= full.byteSize(); off += ss) {
+                const double v = sample_codec::decode(full.sampleType(), full.data() + off)
+                               - sample_codec::decode(base.sampleType(), base.data() + off);
+                e += v * v;
+                if (!first) { const double dd = v - prev; d += dd * dd; }
+                prev = v; first = false;
+            }
+            return e > 0.0 ? d / e : 0.0;
+        };
+        const double w = hfRatio(renderN(0, true));   // White
+        const double p = hfRatio(renderN(1, true));   // Pink
+        const double b = hfRatio(renderN(2, true));   // Brown
+        check(w > p && p > b, "noise tilt: white > pink > brown");
+
+        long diff = 0;
+        const AudioDataBuffer on = renderN(0, true);
+        for (std::size_t i = 0; i < base.byteSize(); ++i) {
+            diff += std::abs(static_cast<int>(base.data()[i]) - static_cast<int>(on.data()[i]));
+        }
+        check(diff > 0, "noise layer changes render");
+    }
+
     if (g_failures == 0) {
         std::printf("synth_voice_test: all passed\n");
     }

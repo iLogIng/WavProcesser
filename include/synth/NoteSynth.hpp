@@ -80,6 +80,32 @@ inline std::vector<double> detuneFactors(int unison, float cents) {
     return f;
 }
 
+// 噪声层状态（每活动音符独立）
+struct NoiseState {
+    uint32_t seed = 0x9e3779b9u;
+    double   z1 = 0.0, z2 = 0.0, z3 = 0.0;   // 粉噪滤波状态
+    double   brown = 0.0;                     // 棕噪积分状态
+
+    // 生成一个噪声样本，标称约 [-1, 1]
+    inline double sample(NoiseColor color) {
+        seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+        const double w = static_cast<double>(static_cast<int32_t>(seed)) * (1.0 / 2147483648.0);
+        switch (color) {
+            case NoiseColor::Pink:
+                z1 = 0.99765 * z1 + w * 0.0990460;
+                z2 = 0.96300 * z2 + w * 0.2965164;
+                z3 = 0.57000 * z3 + w * 1.0526913;
+                return (z1 + z2 + z3 + w * 0.1848) * 0.20;
+            case NoiseColor::Brown:
+                brown = (brown + 0.02 * w) / 1.02;
+                return brown * 6.0;
+            case NoiseColor::White:
+            default:
+                return w;
+        }
+    }
+};
+
 inline uint32_t hash32(uint32_t x) {
     x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
     return x;
@@ -196,11 +222,15 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         AdsrConfig env;
         LayerKind              coreKind = LayerKind::Wavetable;   // 核层合成方式
         std::vector<double>    detune;                            // 每齐奏副本的频率倍率
+        float                  noise = 0.0f;                      // 噪声层混合量
+        NoiseColor             noiseColor = NoiseColor::White;
+        uint32_t               seed = 0x9e3779b9u;                // 噪声 RNG 种子
     };
     struct Active {
         const EventSeg*      seg = nullptr;
         std::vector<double>  phase;            // 每个齐奏副本一个相位
         synth_detail::Biquad hp, lp;           // 每活动音符独立状态
+        synth_detail::NoiseState nz;           // 噪声层状态
     };
     struct Voice {
         const Track*                                    track = nullptr;
@@ -282,6 +312,11 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             const Layer& core = vp.layerSets[s.timbreId][0];
             s.coreKind = core.kind;
             s.detune   = synth_detail::detuneFactors(core.unison, core.detuneCents);
+            for (const auto& L : vp.layerSets[s.timbreId]) {
+                if (L.kind == LayerKind::Noise) { s.noise = L.noise; s.noiseColor = L.noiseColor; }
+            }
+            s.seed = synth_detail::hash32(static_cast<uint32_t>(ti) * 2246822519u
+                                          + idx * 3266489917u + 0x9e3779b9u);
 
             maxFrames = std::max(maxFrames, s.end);
             vp.segs.push_back(s);
@@ -341,7 +376,13 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             // 激活到达起点的事件（每事件独立相位/滤波状态）
             while (vp.next < vp.segs.size() && vp.segs[vp.next].start <= f) {
                 const EventSeg& s = vp.segs[vp.next];
-                vp.active.push_back(Active{&s, std::vector<double>(s.detune.size(), 0.0), s.hp, s.lp});
+                Active a;
+                a.seg   = &s;
+                a.phase.assign(s.detune.size(), 0.0);
+                a.hp    = s.hp;
+                a.lp    = s.lp;
+                a.nz.seed = s.seed | 1u;
+                vp.active.push_back(std::move(a));
                 ++vp.next;
             }
             // 释放已结束的事件
@@ -365,7 +406,9 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                     an.phase[u] = p - std::floor(p);
                 }
                 if (ncp > 1) osc /= static_cast<double>(ncp);
-                double v = osc * envelopeAt(localT, dur, s.env) * cfg.amplitude * s.gain;
+                double src = osc;
+                if (s.noise > 0.0f) src += s.noise * an.nz.sample(s.noiseColor);
+                double v = src * envelopeAt(localT, dur, s.env) * cfg.amplitude * s.gain;
 
                 // 逐轨二阶滤波（逐事件状态；系数相同，LTI 等价）
                 if (s.useHp) v = an.hp.process(v);
