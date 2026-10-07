@@ -32,10 +32,12 @@ local/           本地忽略资产（不入库）
   音色（`timbre`：Sine/Triangle/Saw/SawSoft/Square/Pulse25/Organ/Bell/Soft 及自定义分音）、
   包络（`envelope`）、二阶滤波（`lowpass`/`highpass` + `Q`）、声像/宽度（`pan`/`width`）与 `offset`。
 - 声部内容可用顺序旋律 `notes`（`ExNote`）或**事件** `events`（`NoteEvent`，绝对时间、可任意重叠）。
-- 合成用带限波表振荡器 + 相位累加器，逐帧混音后按目标格式（U8/S16/S24/S32/F32/F64）编码。
+- 合成用带限波表振荡器（整数比谐波，O(1)）或加性振荡器（非谐／逐分音包络），相位累加、逐帧混音后
+  按目标格式（U8/S16/S24/S32/F32/F64）编码。
 - 总线处理：`humanize` 抖动、`autoGain` 自动增益、`stereoSpread`（Haas 纵深）、
-  高低频搁架 `toneHigh`/`toneLow`、DC 阻断，以及削峰模式 `clipMode`（`Hard`/`SoftClip`/`Lookahead`）。
-- 示例由 `melodies/melodies.hpp` 统一汇总。
+  高低频搁架 `toneHigh`/`toneLow`、DC 阻断、`bus` 效果链，以及削峰模式
+  `clipMode`（`Hard`/`SoftClip`/`Lookahead`）。
+- 示例由 `melodies/melodies.hpp` 统一汇总（含《静水》原版与其钢琴版 `still_water_piano`）。
 
 ### 和弦
 
@@ -71,6 +73,48 @@ track.events = {a, b};              // 同一轨内同时发声（复音）
 - 每个事件拥有独立相位、带限波表与滤波状态；可逐事件覆盖 **音色 / 包络 / 声像 / 增益**。
 - `events` 为空时自动由 `notes`（顺序旋律）转换；两者互斥，`events` 优先。
 - 顺序旋律与复音事件走同一套渲染路径。
+
+### 音色（`Timbre`）
+
+音色由分音表定义；`wave` 预设（Sine/Triangle/Saw/SawSoft/Square/Pulse25/Organ/Bell/Soft）
+或 `custom`（`Partial{ ratio, amp, env? }`）二选一。
+
+- **整数比** → 单周期带限波表（每音色每八度预生成，读取 O(1)）。
+- **非整数比 / 逐分音包络 / `spectralDecay`** → 自动改走**加性**合成（逐分音振荡器，
+  逐分音 Nyquist 剔除 + 幅度归一化）。
+- `unison` / `detuneCents`：齐奏失谐副本，制造厚度。
+- `noise` / `noiseColor`：噪声层（`White`/`Pink`/`Brown`）。
+- `spectralDecay` / `spectralDecayTime`：谱演化简写，高次随时间更快衰减
+  `P_r(t) = exp(-(t/τ0)·(r^d − 1))`（基频 r=1 不受影响）。
+- `Partial.env`：逐分音 ADSR，与音符级包络**相乘**（音符级管轮廓，分音级管音色演化）。
+
+```cpp
+Timbre bell;                 // 非谐钟声
+bell.custom = {{1.0,1.0f},{2.76,0.6f},{5.43,0.3f}};
+bell.spectralDecay = 1.5;    // 高次快速衰减
+bell.spectralDecayTime = 1.0;
+
+Timbre pad;                  // 齐奏加厚
+pad.wave = Wave::Saw; pad.unison = 3; pad.detuneCents = 8.0f;
+
+Timbre piano;                // 轻微非谐 + 亮度衰减（见 still_water_piano）
+piano.custom = {{1.0,1.0f},{2.0008,0.55f},{3.0054,0.35f}};
+```
+
+### 效果（总线 send/return）
+
+- `SynthConfig::bus`：有序效果链（`Effect`，`kind` 为 `Delay`/`Chorus`/`Reverb`）。
+- `Track::sends`：与 `bus` 一一对应的发送量；效果为**并联 send/return**，干信号直连主混音。
+- 效果尾音会按参数自动延长输出；效果置于限幅之前。
+
+```cpp
+Effect rev;  rev.kind = EffectKind::Reverb; rev.reverb.decay = 0.8; rev.reverb.mix = 0.4;
+Effect dly;  dly.kind = EffectKind::Delay;  dly.delay.time = 0.3;   dly.delay.pingpong = 1.0;
+cfg.bus = { rev, dly };
+
+Track pad;
+pad.sends = {0.6f, 0.15f};   // 60% 送混响、15% 送延迟
+```
 
 ## 已知限制
 
