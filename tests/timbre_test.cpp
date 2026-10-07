@@ -70,6 +70,27 @@ int main() {
         check(layers[0].unison == 1, "unison clamped to >= 1");
     }
 
+    // 逐分音包络使整数比也必须走加性
+    {
+        Timbre t;
+        Partial p2; p2.ratio = 2.0; p2.amp = 0.5f; p2.env = AdsrConfig{};
+        t.custom = { {1.0, 1.0f}, p2 };
+        const auto layers = resolveLayers(t);
+        check(layers[0].kind == LayerKind::Additive, "per-partial env -> additive");
+    }
+
+    // spectralDecay 使整数比必须走加性，且参数透传
+    {
+        Timbre t;
+        t.custom = { {1.0, 1.0f}, {2.0, 0.5f} };
+        t.spectralDecay = 2.0;
+        t.spectralDecayTime = 0.3;
+        const auto layers = resolveLayers(t);
+        check(layers[0].kind == LayerKind::Additive, "spectralDecay -> additive");
+        check(layers[0].spectralDecay == 2.0 && layers[0].spectralDecayTime == 0.3,
+              "spectralDecay params propagated");
+    }
+
     if (g_failures == 0) {
         std::printf("timbre_test: all passed\n");
     }

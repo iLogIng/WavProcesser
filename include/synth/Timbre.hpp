@@ -36,6 +36,9 @@ struct Timbre {
     int   unison      = 1;           // 齐奏副本数（>=1）
     float noise       = 0.0f;        // 噪声层混合量 [0,1]
     NoiseColor noiseColor = NoiseColor::White;
+    // 逐分音谱演化简写：P_r(t)=exp(-(t/tau0)(r^d - 1))，基频不受影响
+    double spectralDecay     = 0.0;  // d；>0 时启用（高次衰减更快）
+    double spectralDecayTime = 0.5;  // tau0（秒）
 };
 
 namespace detail {
@@ -113,6 +116,8 @@ struct Layer {
     int   unison      = 1;
     float noise       = 0.0f;             // Noise 层混合量
     NoiseColor noiseColor = NoiseColor::White;
+    double spectralDecay     = 0.0;       // 逐分音谱演化（简写）
+    double spectralDecayTime = 0.5;
 };
 
 // 把 Timbre 解析为若干 Layer（方案 A 展开为 1 个核 Layer + 可选噪声 Layer）。
@@ -121,16 +126,21 @@ inline std::vector<Layer> resolveLayers(const Timbre& t) {
     std::vector<Layer> layers;
 
     Layer core;
-    core.partials    = detail::partialsFor(t);
-    core.amp         = 1.0f;
-    core.detuneCents = t.detuneCents;
-    core.unison      = std::max(1, t.unison);
+    core.partials          = detail::partialsFor(t);
+    core.amp               = 1.0f;
+    core.detuneCents       = t.detuneCents;
+    core.unison            = std::max(1, t.unison);
+    core.spectralDecay     = t.spectralDecay;
+    core.spectralDecayTime = t.spectralDecayTime;
 
-    bool allInteger = true;
+    bool allInteger = true, anyPartialEnv = false;
     for (const auto& p : core.partials) {
-        if (std::fabs(p.ratio - std::round(p.ratio)) > 1e-9) { allInteger = false; break; }
+        if (std::fabs(p.ratio - std::round(p.ratio)) > 1e-9) allInteger = false;
+        if (p.env) anyPartialEnv = true;
     }
-    core.kind = allInteger ? LayerKind::Wavetable : LayerKind::Additive;
+    // 逐分音包络或谱演化无法用单周期波表表达 → 加性
+    const bool needsAdditive = !allInteger || anyPartialEnv || t.spectralDecay > 0.0;
+    core.kind = needsAdditive ? LayerKind::Additive : LayerKind::Wavetable;
     layers.push_back(std::move(core));
 
     if (t.noise > 0.0f) {

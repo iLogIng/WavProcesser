@@ -55,6 +55,14 @@ static double magAt(const std::vector<double>& x, double sr, double f) {
     return sw > 0.0 ? 2.0 * std::sqrt(re * re + im * im) / sw : 0.0;
 }
 
+// 取 [t0, t1) 秒的子段
+static std::vector<double> sliceSec(const std::vector<double>& x, double sr, double t0, double t1) {
+    const std::size_t a = static_cast<std::size_t>(t0 * sr);
+    const std::size_t b = std::min(x.size(), static_cast<std::size_t>(t1 * sr));
+    if (a >= b) return {};
+    return std::vector<double>(x.begin() + a, x.begin() + b);
+}
+
 int main() {
     // 正弦：只有基频
     {
@@ -607,6 +615,56 @@ int main() {
             return p;
         };
         check(peak() <= 1.0, "additive output bounded");
+    }
+
+    // 谱演化（spectralDecay）：高次谐波随时间衰减更快
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 44100;
+        cfg.amplitude = 0.5;
+        cfg.dcBlock = false;
+        cfg.toneHigh = 0.0;
+        cfg.toneLow = 0.0;
+
+        Timbre tb;
+        tb.custom = { {1.0, 1.0f}, {2.0, 0.8f} };
+        tb.spectralDecay = 2.0;
+        tb.spectralDecayTime = 0.2;
+        Track t; t.notes = {{Note::A4, 1.0}}; t.timbre = tb;
+        const auto x = renderMonoSamples(t, cfg);
+
+        const auto early = sliceSec(x, 44100.0, 0.10, 0.30);
+        const auto late  = sliceSec(x, 44100.0, 0.70, 0.95);
+        const double e1 = magAt(early, 44100.0, 440.0), e2 = magAt(early, 44100.0, 880.0);
+        const double l1 = magAt(late, 44100.0, 440.0),  l2 = magAt(late, 44100.0, 880.0);
+        check(e1 > 0.0 && l1 > 0.0, "fundamental present early and late");
+        check(l2 / std::max(1e-9, l1) < e2 / std::max(1e-9, e1),
+              "spectralDecay: 2nd harmonic decays faster than fundamental");
+    }
+
+    // 逐分音包络：可让指定高次先衰减
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 44100;
+        cfg.amplitude = 0.5;
+        cfg.dcBlock = false;
+        cfg.toneHigh = 0.0;
+        cfg.toneLow = 0.0;
+
+        Timbre tb;
+        Partial p2; p2.ratio = 2.0; p2.amp = 0.9f;
+        AdsrConfig pe; pe.attack = 0.005; pe.decay = 0.15; pe.sustain = 0.0; pe.release = 0.02;
+        p2.env = pe;
+        tb.custom = { {1.0, 1.0f}, p2 };
+        Track t; t.notes = {{Note::A4, 1.0}}; t.timbre = tb;
+        const auto x = renderMonoSamples(t, cfg);
+
+        const auto early = sliceSec(x, 44100.0, 0.05, 0.20);
+        const auto late  = sliceSec(x, 44100.0, 0.70, 0.95);
+        const double e2 = magAt(early, 44100.0, 880.0);
+        const double l2 = magAt(late, 44100.0, 880.0);
+        check(e2 > 0.0, "partial env: 2nd harmonic present early");
+        check(l2 < 0.25 * e2, "partial env: 2nd harmonic faded late");
     }
 
     if (g_failures == 0) {

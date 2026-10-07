@@ -209,6 +209,13 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
     };
 
     // 事件化复音：一条 Track 是一组可重叠的 NoteEvent；每帧维护"活动音符池"
+    struct PartialOsc {
+        double     ratio = 1.0;
+        float      amp = 1.0f;
+        bool       hasEnv = false;
+        AdsrConfig env;
+        double     decayRate = 0.0;   // 谱演化简写：(r^d - 1)/tau0；0=不额外衰减
+    };
     struct EventSeg {
         uint64_t   start = 0, end = 0;
         double     step = 0.0;                 // 每采样周期数
@@ -225,9 +232,8 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         float                  noise = 0.0f;                      // 噪声层混合量
         NoiseColor             noiseColor = NoiseColor::White;
         uint32_t               seed = 0x9e3779b9u;                // 噪声 RNG 种子
-        std::vector<double>    addRatio;                          // 加性核：分音比（已剔除超 Nyquist）
-        std::vector<float>     addAmp;                            // 加性核：分音幅度
-        double                 addNorm = 1.0;                     // 加性核归一化
+        std::vector<PartialOsc> addOsc;                           // 加性核（已剔除超 Nyquist）
+        double                  addNorm = 1.0;                    // 加性核归一化
     };
     struct Active {
         const EventSeg*      seg = nullptr;
@@ -321,13 +327,21 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             s.seed = synth_detail::hash32(static_cast<uint32_t>(ti) * 2246822519u
                                           + idx * 3266489917u + 0x9e3779b9u);
 
-            // 加性核：逐分音剔除超过 Nyquist 的分音，并按幅度和归一化
+            // 加性核：逐分音剔除超 Nyquist、按幅度和归一化，并带逐分音谱演化
             if (s.coreKind == LayerKind::Additive) {
+                const double tau0 = core.spectralDecayTime > 0.0 ? core.spectralDecayTime : 1.0;
+                const double d    = core.spectralDecay;
                 double sum = 0.0;
                 for (const auto& p : core.partials) {
                     if (p.ratio * f0 > 0.45 * rate) continue;
-                    s.addRatio.push_back(p.ratio);
-                    s.addAmp.push_back(p.amp);
+                    PartialOsc po;
+                    po.ratio  = p.ratio;
+                    po.amp    = p.amp;
+                    po.hasEnv = static_cast<bool>(p.env);
+                    if (po.hasEnv) po.env = *p.env;
+                    po.decayRate = (d > 0.0 && p.ratio > 1.0)
+                        ? (std::pow(p.ratio, d) - 1.0) / tau0 : 0.0;
+                    s.addOsc.push_back(po);
                     sum += std::fabs(static_cast<double>(p.amp));
                 }
                 if (sum > 0.0) s.addNorm = 1.0 / sum;
@@ -395,7 +409,7 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                 Active a;
                 a.seg   = &s;
                 const std::size_t nph = (s.coreKind == LayerKind::Additive)
-                    ? s.detune.size() * s.addRatio.size()
+                    ? s.detune.size() * s.addOsc.size()
                     : s.detune.size();
                 a.phase.assign(nph, 0.0);
                 a.hp    = s.hp;
@@ -418,14 +432,18 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                 const double localT = static_cast<double>(f - s.start) / rate;
                 double osc = 0.0;
                 if (s.coreKind == LayerKind::Additive) {
-                    const std::size_t P = s.addRatio.size();
+                    const std::size_t P = s.addOsc.size();
                     const std::size_t U = s.detune.size();
                     for (std::size_t u = 0; u < U; ++u) {
                         for (std::size_t p = 0; p < P; ++p) {
                             const std::size_t k = u * P + p;
-                            osc += static_cast<double>(s.addAmp[p])
+                            const PartialOsc& po = s.addOsc[p];
+                            double g = 1.0;
+                            if (po.hasEnv)              g = envelopeAt(localT, dur, po.env);
+                            else if (po.decayRate > 0.0) g = std::exp(-localT * po.decayRate);
+                            osc += static_cast<double>(po.amp) * g
                                  * std::sin(synth_timbre::kTwoPi * an.phase[k]);
-                            const double ph = an.phase[k] + s.step * s.detune[u] * s.addRatio[p];
+                            const double ph = an.phase[k] + s.step * s.detune[u] * po.ratio;
                             an.phase[k] = ph - std::floor(ph);
                         }
                     }
