@@ -46,6 +46,8 @@ inline Timbre celloTimbre() {
     Timbre t;
     t.wave          = Wave::SawSoft;
     t.partials      = 13;      // 更厚实
+    t.unison        = 2;       // 齐奏微失谐：更丰厚
+    t.detuneCents   = 2.5f;
     t.vibratoHz     = 4.5;
     t.vibratoCents  = 16.0;
     t.vibratoDelay  = 0.30;
@@ -96,11 +98,11 @@ inline Song makeStillWaterEnsemble() {
     s.tracks[1].highpass = 80.0;
     s.tracks[1].lowpass = 1800.0;
     s.tracks[1].width = 0.20;
-    for (auto& g : s.tracks[1].gains) g *= 0.62f;
-    // 音符延长，使释放与下一个低音交叠（legato），底色不断层
+    for (auto& g : s.tracks[1].gains) g *= 0.40f;
+    // 音符延长，使释放与下一个低音交叠（legato），底色不断层、更有层次
     {
         std::vector<NoteEvent> ev = synth_event::eventsFromNotes(s.tracks[1].notes);
-        for (auto& e : ev) e.duration += 0.70;
+        for (auto& e : ev) e.duration += 1.00;
         s.tracks[1].events = std::move(ev);
     }
 
