@@ -225,6 +225,9 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
         float                  noise = 0.0f;                      // 噪声层混合量
         NoiseColor             noiseColor = NoiseColor::White;
         uint32_t               seed = 0x9e3779b9u;                // 噪声 RNG 种子
+        std::vector<double>    addRatio;                          // 加性核：分音比（已剔除超 Nyquist）
+        std::vector<float>     addAmp;                            // 加性核：分音幅度
+        double                 addNorm = 1.0;                     // 加性核归一化
     };
     struct Active {
         const EventSeg*      seg = nullptr;
@@ -318,6 +321,19 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
             s.seed = synth_detail::hash32(static_cast<uint32_t>(ti) * 2246822519u
                                           + idx * 3266489917u + 0x9e3779b9u);
 
+            // 加性核：逐分音剔除超过 Nyquist 的分音，并按幅度和归一化
+            if (s.coreKind == LayerKind::Additive) {
+                double sum = 0.0;
+                for (const auto& p : core.partials) {
+                    if (p.ratio * f0 > 0.45 * rate) continue;
+                    s.addRatio.push_back(p.ratio);
+                    s.addAmp.push_back(p.amp);
+                    sum += std::fabs(static_cast<double>(p.amp));
+                }
+                if (sum > 0.0) s.addNorm = 1.0 / sum;
+                else           s.silent = true;
+            }
+
             maxFrames = std::max(maxFrames, s.end);
             vp.segs.push_back(s);
         }
@@ -378,7 +394,10 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
                 const EventSeg& s = vp.segs[vp.next];
                 Active a;
                 a.seg   = &s;
-                a.phase.assign(s.detune.size(), 0.0);
+                const std::size_t nph = (s.coreKind == LayerKind::Additive)
+                    ? s.detune.size() * s.addRatio.size()
+                    : s.detune.size();
+                a.phase.assign(nph, 0.0);
                 a.hp    = s.hp;
                 a.lp    = s.lp;
                 a.nz.seed = s.seed | 1u;
@@ -397,15 +416,30 @@ inline void renderSong(const Song& song, AudioDataBuffer& out, const SynthConfig
 
                 const double dur    = static_cast<double>(s.end - s.start) / rate;
                 const double localT = static_cast<double>(f - s.start) / rate;
-                const auto& tbl = vp.banks[s.timbreId][s.band];
-                const std::size_t ncp = an.phase.size();
                 double osc = 0.0;
-                for (std::size_t u = 0; u < ncp; ++u) {
-                    osc += synth_timbre::wavetableRead(tbl, an.phase[u]);
-                    const double p = an.phase[u] + s.step * s.detune[u];
-                    an.phase[u] = p - std::floor(p);
+                if (s.coreKind == LayerKind::Additive) {
+                    const std::size_t P = s.addRatio.size();
+                    const std::size_t U = s.detune.size();
+                    for (std::size_t u = 0; u < U; ++u) {
+                        for (std::size_t p = 0; p < P; ++p) {
+                            const std::size_t k = u * P + p;
+                            osc += static_cast<double>(s.addAmp[p])
+                                 * std::sin(synth_timbre::kTwoPi * an.phase[k]);
+                            const double ph = an.phase[k] + s.step * s.detune[u] * s.addRatio[p];
+                            an.phase[k] = ph - std::floor(ph);
+                        }
+                    }
+                    osc *= s.addNorm;
+                } else {
+                    const auto& tbl = vp.banks[s.timbreId][s.band];
+                    const std::size_t ncp = an.phase.size();
+                    for (std::size_t u = 0; u < ncp; ++u) {
+                        osc += synth_timbre::wavetableRead(tbl, an.phase[u]);
+                        const double p = an.phase[u] + s.step * s.detune[u];
+                        an.phase[u] = p - std::floor(p);
+                    }
+                    if (ncp > 1) osc /= static_cast<double>(ncp);
                 }
-                if (ncp > 1) osc /= static_cast<double>(ncp);
                 double src = osc;
                 if (s.noise > 0.0f) src += s.noise * an.nz.sample(s.noiseColor);
                 double v = src * envelopeAt(localT, dur, s.env) * cfg.amplitude * s.gain;

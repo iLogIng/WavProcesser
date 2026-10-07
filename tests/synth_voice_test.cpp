@@ -27,6 +27,34 @@ static double harmonicMag(const std::vector<float>& table, int k) {
     return 2.0 * std::sqrt(re * re + im * im) / static_cast<double>(n);
 }
 
+// 渲染单声道样本为 double 序列
+static std::vector<double> renderMonoSamples(const Track& track, const SynthConfig& cfg) {
+    Song s; s.tracks = {track};
+    AudioDataBuffer buf(SampleType::S16, 1, cfg.sampleRate);
+    renderSong(s, buf, cfg);
+    std::vector<double> out;
+    const std::size_t ss = buf.bytesPerSample();
+    for (std::size_t off = 0; off + ss <= buf.byteSize(); off += ss) {
+        out.push_back(sample_codec::decode(buf.sampleType(), buf.data() + off));
+    }
+    return out;
+}
+
+// 任意频率的加窗 DFT 幅度
+static double magAt(const std::vector<double>& x, double sr, double f) {
+    if (x.size() < 8) return 0.0;
+    const double n = static_cast<double>(x.size());
+    double re = 0.0, im = 0.0, sw = 0.0;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        const double win = 0.5 - 0.5 * std::cos(6.28318530717958647692 * static_cast<double>(i) / (n - 1.0));
+        const double a = 6.28318530717958647692 * f * static_cast<double>(i) / sr;
+        re += x[i] * win * std::cos(a);
+        im += x[i] * win * std::sin(a);
+        sw += win;
+    }
+    return sw > 0.0 ? 2.0 * std::sqrt(re * re + im * im) / sw : 0.0;
+}
+
 int main() {
     // 正弦：只有基频
     {
@@ -529,6 +557,56 @@ int main() {
             diff += std::abs(static_cast<int>(base.data()[i]) - static_cast<int>(on.data()[i]));
         }
         check(diff > 0, "noise layer changes render");
+    }
+
+    // 加性（非谐分音）：2.76 倍分音落在对应频率，而非第 2 谐波
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 44100;
+        cfg.amplitude = 0.5;
+        cfg.dcBlock = false;
+        cfg.toneHigh = 0.0;
+        cfg.toneLow = 0.0;
+
+        Timbre tb;
+        tb.custom = { {1.0, 1.0f}, {2.76, 0.6f} };
+        Track t; t.notes = {{Note::A4, 0.6}}; t.timbre = tb;
+        const auto x = renderMonoSamples(t, cfg);
+
+        const double m1   = magAt(x, 44100.0, 440.0);
+        const double m276 = magAt(x, 44100.0, 440.0 * 2.76);
+        const double m2   = magAt(x, 44100.0, 880.0);
+        check(m1 > 0.02, "additive fundamental present");
+        check(m276 > 0.3 * m1, "inharmonic 2.76 partial present");
+        check(m2 < 0.2 * m1, "non-integer partial does not land on 2nd harmonic");
+    }
+
+    // 加性：超过 Nyquist 的分音被剔除
+    {
+        SynthConfig cfg;
+        cfg.sampleRate = 44100;
+        cfg.amplitude = 0.5;
+        cfg.dcBlock = false;
+        cfg.toneHigh = 0.0;
+        cfg.toneLow = 0.0;
+
+        Timbre tb;
+        tb.custom = { {1.0, 1.0f}, {100.0, 0.5f} };   // 100*440=44000 > 0.45*44100
+        Track t; t.notes = {{Note::A4, 0.6}}; t.timbre = tb;
+        const auto x = renderMonoSamples(t, cfg);
+
+        const double m1 = magAt(x, 44100.0, 440.0);
+        // 44000Hz 会镜像到 100Hz；被剔除则此处应很小
+        const double mirror = magAt(x, 44100.0, 100.0);
+        check(m1 > 0.02, "kept partial present");
+        check(mirror < 0.1 * m1, "partial above Nyquist culled");
+
+        auto peak = [&] {
+            double p = 0.0;
+            for (double v : x) p = std::max(p, std::fabs(v));
+            return p;
+        };
+        check(peak() <= 1.0, "additive output bounded");
     }
 
     if (g_failures == 0) {
