@@ -6,8 +6,10 @@
 #include "wav/WavModel.hpp"
 #include "wav/AudioData.hpp"
 #include "wav/SampleFormat.hpp"
+#include "wav/AdpcmBlock.hpp"
 
 #include <array>
+#include <cstring>
 #include <iosfwd>
 #include <sstream>
 #include <stdexcept>
@@ -41,18 +43,21 @@ private:
 
         const uint32_t sz = chead.data_size;
 
-        // fmt
-        if (sz >= 16)
-            stream.read((char*)&exfmt.baseFmt, 16);
-        // exfmt
-        if (sz >= 18)
-            stream.read((char*)&exfmt.cbsize, 2);
-        if (sz >= 20)
-            stream.read((char*)&exfmt.validBitsPerSample, 2);
-        if (sz >= 24)
-            stream.read((char*)&exfmt.channelMask, 4);
-        if (sz >= 40)
-            stream.read((char*)&exfmt.subFormatGUID, 16);
+        // 一次读入整块 fmt 载荷，再按需解释（兼容 PCM / Extensible / ADPCM）
+        std::vector<uint8_t> raw(sz);
+        if (sz) {
+            if (stream.read(raw.data(), sz) != sz)
+                throw std::runtime_error("unexpected end of file while reading fmt chunk");
+        }
+        if (sz >= 16) std::memcpy(&exfmt.baseFmt, raw.data(), 16);
+        if (sz >= 18) std::memcpy(&exfmt.cbsize, raw.data() + 16, 2);
+        if (sz >= 20) std::memcpy(&exfmt.validBitsPerSample, raw.data() + 18, 2);
+        if (sz >= 24) std::memcpy(&exfmt.channelMask, raw.data() + 20, 4);
+        if (sz >= 40) std::memcpy(exfmt.subFormatGUID.data(), raw.data() + 24, 16);
+
+        // 保存原始扩展字节（ADPCM 等由编解码器自行解释）
+        if (sz > 16)
+            file.extraFmt(std::vector<uint8_t>(raw.begin() + 16, raw.end()));
 
         stream.seekg(static_cast<std::streamoff>(offset) + sizeof(ChunkHeader) + mayPadding(sz), std::ios::beg);
 
@@ -86,7 +91,15 @@ private:
             .payload = chead.data_size,
         });
 
-        stream.seekg(mayPadding(chead.data_size), std::ios::cur);
+        // fact 块记录每声道样本数（非 PCM 需要）
+        if (chead.id == ChunkID::kFact && chead.data_size >= 4) {
+            uint32_t samples = 0;
+            stream.read(reinterpret_cast<char*>(&samples), 4);
+            file.sampleLength(samples);
+        }
+
+        stream.seekg(static_cast<std::streamoff>(offset) + sizeof(ChunkHeader) + mayPadding(chead.data_size),
+                     std::ios::beg);
     }
 public:
     WavParser(const WavParser&) = delete;
@@ -145,6 +158,35 @@ WavParser::loadAudio() {
         throw std::runtime_error("invalid WAV: channels is 0");
     if (fmt.blockAlign == 0)
         throw std::runtime_error("invalid WAV: blockAlign is 0");
+
+    // IMA ADPCM：解码为 S16
+    if (fmt.compressionCode == 0x0011) {
+        const std::vector<uint8_t>& extra = file.extraFmt();
+        if (extra.size() < 4)
+            throw std::runtime_error("invalid ADPCM fmt chunk");
+        const uint16_t samplesPerBlock =
+            static_cast<uint16_t>(extra[2] | (extra[3] << 8));
+
+        std::vector<uint8_t> adpcm;
+        for (const auto& c : file.chunkEntities()) {
+            if (c.id != ChunkID::kData) continue;
+            stream.seekg(static_cast<std::streamoff>(c.data()), std::ios::beg);
+            const std::size_t old = adpcm.size();
+            adpcm.resize(old + c.payload);
+            if (stream.read(adpcm.data() + old, c.payload) != c.payload)
+                throw std::runtime_error("unexpected end of file while reading data chunk");
+        }
+
+        std::size_t frames = file.sampleLength();
+        if (frames == 0 && fmt.blockAlign > 0) {
+            frames = (adpcm.size() / fmt.blockAlign) * samplesPerBlock;   // 粗略（含尾块补样）
+        }
+        const std::vector<int16_t> pcm =
+            ima::decode(adpcm.data(), adpcm.size(), fmt.channels, frames);
+        AudioDataBuffer out(SampleType::S16, fmt.channels, fmt.sampleRate);
+        out.append(reinterpret_cast<const uint8_t*>(pcm.data()), pcm.size() * sizeof(int16_t));
+        return out;
+    }
 
     if (!wav_format::isSupportedCompression(fmt.compressionCode))
         throw std::runtime_error("unsupported WAV compression code");

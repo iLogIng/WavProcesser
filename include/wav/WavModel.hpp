@@ -91,8 +91,13 @@ public:
     RiffHeader&       RIFF()       { return riff; }
     const size_t& audioDataSize() const { return audioBytes; }
     uint32_t riff_size() const { return riff.riff_size; }
-    // 返回要写出的 fmt 块字节数；Extensible 扩展块的写出未支持。
+    // 通用 fmt 扩展字节（如 ADPCM 的 cbSize/wSamplesPerBlock）；非空时优先
+    const std::vector<uint8_t>& extraFmt() const { return extraFmtBytes; }
+    size_t sampleLength() const { return sampleLengthValue; }   // fact: 每声道样本数
+
+    // 返回要写出的 fmt 块字节数
     uint16_t fmt_size() const {
+        if (!extraFmtBytes.empty()) return static_cast<uint16_t>(sizeof(FmtInfoBlock) + extraFmtBytes.size());
         uint16_t exsize = 0;
         if (format.isExtensible()) {
             exsize += exfmt().cbsize == 0 ? 0 : 2;
@@ -105,6 +110,8 @@ public:
 
     void exfmt(FmtInfoBlockEx v) { format.exfmt(v); }
     void fmt(FmtInfoBlock v) { format.fmt(v); }
+    void extraFmt(std::vector<uint8_t> v) { extraFmtBytes = std::move(v); }
+    void sampleLength(size_t v) { sampleLengthValue = v; }
     void riff_size(uint32_t v) { riff.riff_size = v; }
     void riff_id(FourCC v) { riff.riff_id = v; }
     void audioDataSize(size_t v) { audioBytes = v; }
@@ -124,6 +131,8 @@ private:
     WavFormat                   format;
     std::vector<ChunkEntity>    chunks = {};
     size_t                      audioBytes = 0;
+    std::vector<uint8_t>        extraFmtBytes = {};
+    size_t                      sampleLengthValue = 0;
 }; // struct WavFile
 
 
