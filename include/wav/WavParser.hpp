@@ -240,6 +240,11 @@ if (c.id == ChunkID::kFmt) { stream
         << "\tbytesPerSec:        "       << format.fmt().bytesPerSec << "B/s\n"
         << "\tblockAlign:         "       << format.fmt().blockAlign << "B\n"
         << "\tbitsPerSample:      "       << format.fmt().bitsPerSample << "bits/sample\n";
+if (format.fmt().compressionCode == 0x0011) stream
+        << "\tcodec:              IMA ADPCM\n";
+if (format.fmt().compressionCode == 0x0011 && file.extraFmt().size() >= 4) stream
+        << "\tsamplesPerBlock:    "       << (file.extraFmt()[2] | (file.extraFmt()[3] << 8)) << '\n';
+else {
 if (c.payload >= 18) stream
         << "extension:\n"
         << "\tcbsize:             "       << format.exfmt().cbsize << '\n';
@@ -249,7 +254,10 @@ if (c.payload >= 24) stream
         << "\tchannel mask:       "       << format.exfmt().channelMask << '\n';
 if (c.payload >= 40) stream
         << "\tsub format GUID:    "       << std::string(format.exfmt().subFormatGUID.begin(), format.exfmt().subFormatGUID.end()) << '\n';
+}
         }
+        if (c.id == ChunkID::kFact && c.payload >= 4) stream
+        << "\tsamples:            "       << file.sampleLength() << " (per channel)\n";
     }
     return stream.str();
 }

@@ -69,6 +69,10 @@ add_executable(event_test tests/event_test.cpp)
 target_link_libraries(event_test PRIVATE wavcore)
 add_test(NAME event COMMAND event_test)
 
+add_executable(adpcm_test tests/adpcm_test.cpp)
+target_link_libraries(adpcm_test PRIVATE wavcore)
+add_test(NAME adpcm COMMAND adpcm_test)
+
 add_executable(file_io_test tests/file_io_test.cpp)
 target_link_libraries(file_io_test PRIVATE wavcore)
 add_test(NAME file_io COMMAND file_io_test)
