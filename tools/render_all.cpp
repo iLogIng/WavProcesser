@@ -71,6 +71,7 @@ int main(int argc, char** argv) {
         const Song* song;
     } entries[] = {
         {"still_water.wav",       &kStillWaterSong},
+        {"still_water_piano.wav", &kStillWaterPianoSong},
         {"borrowed_time.wav",     &kBorrowedTimeSong},
         {"ebb_and_flow.wav",      &kEbbAndFlowSong},
         {"subject_and_answer.wav",&kSubjectAndAnswerSong},
