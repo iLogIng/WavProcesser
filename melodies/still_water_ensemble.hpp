@@ -24,8 +24,11 @@ inline Timbre pianoTimbre() {
         const double ratio = static_cast<double>(n) * std::sqrt(1.0 + B * n * n);
         t.custom.push_back({ratio, amps[n - 1]});
     }
-    t.spectralDecay     = 0.9;   // 逐分音：高次更快衰减（钢琴的亮度衰减）
+    t.spectralDecay     = 0.9;   // 慢段：逐分音高次衰减（钢琴的亮度衰减）
     t.spectralDecayTime = 1.8;
+    t.spectralDecayFast     = 2.2;   // 快段：起音瞬间更亮地衰减（真实钢琴的"快衰"）
+    t.spectralDecayFastTime = 0.18;
+    t.spectralDecayFastMix  = 0.45;
     return t;   // 单弦、无齐奏失谐，避免弦乐群的味道
 }
 
@@ -67,13 +70,20 @@ inline Song makeStillWaterEnsemble() {
     bowEnv.decay  = 1.2;  bowEnv.sustain = 0.35;
     bowEnv.release = 1.00; bowEnv.releaseCurve = 3.0;
 
-    // 0. 主旋律 -> 钢琴（主角；略晚于弦乐起音，让弦乐先托住）
-    for (auto& n : s.tracks[0].notes) n.gain *= 0.85f;
+    // 方法 A：钢琴主旋律降八度（落进中音区），小提琴铺底/八度升八度，分层为
+    // 大提琴(低) – 钢琴(中) – 小提琴(高)。
+    for (auto& n : s.tracks[0].notes) {          // 0. 主旋律 -> 钢琴（降八度）
+        n.note = still_water::transpose(n.note, -12);
+        n.gain *= 0.85f;
+    }
     s.tracks[0].timbre = piano;
     s.tracks[0].envelope = pianoEnv;
     s.tracks[0].lowpass = 6500.0;
     s.tracks[0].width = 0.55;
     s.tracks[0].offset = 0.035;   // 弦乐略早、钢琴稍后进入
+
+    for (auto& n : s.tracks[3].notes) n.note = still_water::transpose(n.note, 12);   // 八度加厚升八度
+    for (auto& e : s.tracks[2].events) e.note = still_water::transpose(e.note, 12);  // 铺底升八度
 
     // 1. 低音 -> 大提琴（背景氛围，压低音量）
     s.tracks[1].timbre = cello;
