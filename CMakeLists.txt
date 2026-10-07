@@ -65,6 +65,10 @@ add_executable(synth_voice_test tests/synth_voice_test.cpp)
 target_link_libraries(synth_voice_test PRIVATE wavcore)
 add_test(NAME synth_voice COMMAND synth_voice_test)
 
+add_executable(timbre_test tests/timbre_test.cpp)
+target_link_libraries(timbre_test PRIVATE wavcore)
+add_test(NAME timbre COMMAND timbre_test)
+
 add_executable(event_test tests/event_test.cpp)
 target_link_libraries(event_test PRIVATE wavcore)
 add_test(NAME event COMMAND event_test)

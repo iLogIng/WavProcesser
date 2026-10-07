@@ -1,31 +1,41 @@
 #pragma once
 
+#include "synth/Envelope.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 // 音色：用一组谐波（相对基频的比与幅度）定义一个周期的波形，
 // 再据此生成带限波表，供振荡器 O(1) 读取。
 //
 // 说明：单周期波表只能表示"整数比"的谐波（周期波形）；
-// 非整数比（真正无谐的钟声）需要多条振荡器或长周期表，这里不支持，
-// custom 中的 ratio 请使用整数。
+// 非整数比（真正无谐的钟声）走加性合成（逐分音振荡器）。
 namespace synth_timbre {
 
 inline constexpr double kTwoPi = 6.28318530717958647692;
 
 enum class Wave { Sine, Triangle, Saw, SawSoft, Square, Pulse25, Organ, Bell, Soft };
 
+// 噪声色（-3/-6 dB/oct 倾斜）
+enum class NoiseColor { White, Pink, Brown };
+
 struct Partial {
-    double ratio = 1.0;   // 相对基频（整数）
+    double ratio = 1.0;   // 相对基频（整数→波表；非整数→加性）
     float  amp   = 1.0f;
+    std::optional<AdsrConfig> env = {};   // 逐分音包络（P3 使用；当前占位）
 };
 
 struct Timbre {
     Wave wave = Wave::Sine;
     int  partials = 1;               // 谐波上限（含）；仅 wave 预设使用
     std::vector<Partial> custom = {};   // 非空则忽略 wave/partials
+    float detuneCents = 0.0f;        // 失谐量（± cents），配合 unison 形成厚度
+    int   unison      = 1;           // 齐奏副本数（>=1）
+    float noise       = 0.0f;        // 噪声层混合量 [0,1]
+    NoiseColor noiseColor = NoiseColor::White;
 };
 
 namespace detail {
@@ -88,6 +98,50 @@ inline std::vector<Partial> partialsFor(const Timbre& t) {
 }
 
 } // namespace detail
+
+// 合成层（引擎内部一律面向 Layer；这是方案 A→B 的接缝）：
+//   Wavetable：整数比谐波，走带限波表 O(1)
+//   Additive ：任意比谐波，逐分音振荡器
+//   Noise    ：噪声层（White/Pink/Brown）
+enum class LayerKind { Wavetable, Additive, Noise };
+
+struct Layer {
+    LayerKind kind = LayerKind::Wavetable;
+    std::vector<Partial> partials = {};   // Wavetable/Additive
+    float amp         = 1.0f;
+    float detuneCents = 0.0f;
+    int   unison      = 1;
+    float noise       = 0.0f;             // Noise 层混合量
+    NoiseColor noiseColor = NoiseColor::White;
+};
+
+// 把 Timbre 解析为若干 Layer（方案 A 展开为 1 个核 Layer + 可选噪声 Layer）。
+// 将来升级为方案 B 时，仅需让 Timbre 直接携带 layers 并在此处短路。
+inline std::vector<Layer> resolveLayers(const Timbre& t) {
+    std::vector<Layer> layers;
+
+    Layer core;
+    core.partials    = detail::partialsFor(t);
+    core.amp         = 1.0f;
+    core.detuneCents = t.detuneCents;
+    core.unison      = std::max(1, t.unison);
+
+    bool allInteger = true;
+    for (const auto& p : core.partials) {
+        if (std::fabs(p.ratio - std::round(p.ratio)) > 1e-9) { allInteger = false; break; }
+    }
+    core.kind = allInteger ? LayerKind::Wavetable : LayerKind::Additive;
+    layers.push_back(std::move(core));
+
+    if (t.noise > 0.0f) {
+        Layer nz;
+        nz.kind       = LayerKind::Noise;
+        nz.noise      = t.noise;
+        nz.noiseColor = t.noiseColor;
+        layers.push_back(std::move(nz));
+    }
+    return layers;
+}
 
 // 由给定分音生成一个周期的波表（长度 size+1，末元素等于首元素，便于插值）
 inline std::vector<float> buildFromPartials(std::vector<Partial> ps, std::size_t size = 4096) {
@@ -155,3 +209,8 @@ inline float wavetableRead(const std::vector<float>& table, double phase) {
 // 允许直接写 Timbre
 using synth_timbre::Timbre;
 using synth_timbre::Wave;
+using synth_timbre::Partial;
+using synth_timbre::NoiseColor;
+using synth_timbre::Layer;
+using synth_timbre::LayerKind;
+using synth_timbre::resolveLayers;
