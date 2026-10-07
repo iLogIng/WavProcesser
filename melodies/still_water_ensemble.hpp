@@ -58,9 +58,9 @@ inline Song makeStillWaterEnsemble() {
     // 钢琴：敲击型——起音后衰减（0.85 1 -> 能量渐小），靠力度控制
     AdsrConfig pianoEnv; pianoEnv.attack = 0.006; pianoEnv.decay = 2.5;
     pianoEnv.sustain = 0.22; pianoEnv.release = 0.55;
-    // 弦乐：拉弦型——慢起弓隆起（渐入）再缓落（渐出），sustain 落在 0.7 附近
+    // 弦乐：拉弦型——慢起弓隆起（渐入）后能量持续回落（渐出）到一个低值，而非停在高原
     AdsrConfig bowEnv;   bowEnv.attack = 0.35; bowEnv.attackCurve = 2.2;
-    bowEnv.decay = 0.25; bowEnv.sustain = 0.72; bowEnv.release = 0.70; bowEnv.releaseCurve = 1.4;
+    bowEnv.decay = 1.0;  bowEnv.sustain = 0.28; bowEnv.release = 0.70; bowEnv.releaseCurve = 1.4;
 
     // 0. 主旋律 -> 钢琴（音量居中且稳定）
     for (auto& n : s.tracks[0].notes) n.gain *= 0.85f;
