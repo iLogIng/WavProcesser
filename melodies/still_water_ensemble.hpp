@@ -106,24 +106,29 @@ inline Song makeStillWaterEnsemble() {
         s.tracks[1].events = std::move(ev);
     }
 
-    // 2. 铺底（三度/五度）-> 小提琴（背景氛围，压低音量）
+    // 2. 铺底（三度/五度）-> 小提琴（背景氛围，再压低；微交叠更有层次）
     s.tracks[2].timbre = violin;
     s.tracks[2].envelope = violinEnv;
     s.tracks[2].highpass = 200.0;
     s.tracks[2].lowpass = 4200.0;
-    for (auto& e : s.tracks[2].events) e.gain *= 0.5f;
+    for (auto& e : s.tracks[2].events) { e.gain *= 0.35f; e.duration += 0.40; }
 
-    // 3. 高潮八度加厚 -> 小提琴（背景氛围，压低音量）
+    // 3. 高潮八度加厚 -> 小提琴（背景氛围，再压低；微交叠）
     s.tracks[3].timbre = violin;
     s.tracks[3].envelope = violinEnv;
     s.tracks[3].lowpass = 6000.0;
-    for (auto& g : s.tracks[3].gains) g *= 0.48f;
+    for (auto& g : s.tracks[3].gains) g *= 0.34f;
+    {
+        std::vector<NoteEvent> ev = synth_event::eventsFromNotes(s.tracks[3].notes);
+        for (auto& e : ev) e.duration += 0.40;
+        s.tracks[3].events = std::move(ev);
+    }
 
     // 4. 余韵 -> 小提琴渐起渐落（背景）
     for (auto& e : s.tracks[4].events) {
         e.timbre = violin;
         e.envelope = violinEnv;
-        e.gain *= 0.5f;
+        e.gain *= 0.35f;
     }
 
     // 整体电平上调
