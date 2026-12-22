@@ -1,6 +1,5 @@
 #include "wav/AudioData.hpp"
 #include "wav/MemoryStream.hpp"
-#include "synth/NoteSynth.hpp"
 #include "wav/WavLayout.hpp"
 #include "wav/WavModel.hpp"
 #include "wav/WavParser.hpp"
@@ -24,18 +23,14 @@ static void check(bool cond, const char* msg) {
 int main() {
     constexpr uint32_t kRate = 8000;
 
-    // 合成一段多轨音频
-    SynthConfig cfg;
-    cfg.sampleRate = kRate;
-    cfg.amplitude  = 0.5;
-
-    Song song;
-    Track a; a.notes = {{Note::A4, 0.2}, {Note::C5, 0.2}, {Note::Rest, 0.1}}; a.channels = {0, 1};
-    Track b; b.notes = {{Note::A3, 0.4}}; b.channels = {1};
-    song.tracks = {a, b};
-
+    // 构造一段双声道 S16 音频
     AudioDataBuffer original(SampleType::S16, 2, kRate);
-    renderSong(song, original, cfg);
+    for (int i = 0; i < 1600; ++i) {
+        const int16_t left = static_cast<int16_t>(i * 10);
+        const int16_t right = static_cast<int16_t>(-i * 8);
+        original.append(reinterpret_cast<const uint8_t*>(&left), sizeof(left));
+        original.append(reinterpret_cast<const uint8_t*>(&right), sizeof(right));
+    }
 
     // 构造 WAV 模型并写入内存
     FmtInfoBlock fmtinfo = {

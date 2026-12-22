@@ -1,4 +1,3 @@
-#include "synth/NoteSynth.hpp"
 #include "wav/FileStream.hpp"
 #include "wav/WavLayout.hpp"
 #include "wav/WavModel.hpp"
@@ -43,21 +42,20 @@ int main() {
 
     // WavWriter 写到真实文件，再由 WavParser 读回
     {
-        SynthConfig cfg;
-        cfg.sampleRate = 8000;
-        cfg.amplitude  = 0.5;
+        constexpr uint32_t kRate = 8000;
 
-        Song song;
-        Track t; t.notes = {{Note::A4, 0.2}, {Note::C5, 0.2}}; t.channels = {0, 1};
-        song.tracks = {t};
-
-        AudioDataBuffer buffer(SampleType::S16, 2, cfg.sampleRate);
-        renderSong(song, buffer, cfg);
+        AudioDataBuffer buffer(SampleType::S16, 2, kRate);
+        for (int i = 0; i < 800; ++i) {
+            const int16_t left = static_cast<int16_t>(i * 16);
+            const int16_t right = static_cast<int16_t>(-i * 12);
+            buffer.append(reinterpret_cast<const uint8_t*>(&left), sizeof(left));
+            buffer.append(reinterpret_cast<const uint8_t*>(&right), sizeof(right));
+        }
 
         FmtInfoBlock fmtinfo = {
             .compressionCode = 1,
             .channels        = 2,
-            .sampleRate      = cfg.sampleRate,
+            .sampleRate      = kRate,
             .bitsPerSample   = 16,
         };
         RiffHeader riff = {
@@ -81,7 +79,7 @@ int main() {
         parser.parse();
 
         check(parser.wavFile().fmt().channels == 2, "wavwriter file channels");
-        check(parser.wavFile().fmt().sampleRate == cfg.sampleRate, "wavwriter file sampleRate");
+        check(parser.wavFile().fmt().sampleRate == kRate, "wavwriter file sampleRate");
         check(parser.wavFile().riff_size() == fileSize - 8, "wavwriter file riff_size");
 
         AudioDataBuffer loaded = parser.loadAudio();
