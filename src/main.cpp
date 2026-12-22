@@ -75,6 +75,11 @@ int main(int argc, char* argv[])
     FileStream stream(outPath, OpenMode::Read);
     WavParser parser(stream);
     parser.parse();
+    // {
+    //     std::ofstream ofs("parser.pcm");
+    //     ofs.write((char*)parser.loadAudio().data(), parser.loadAudio().byteSize());
+    //     ofs.flush();
+    // }
     std::cout << outPath.filename() << std::endl;
     std::cout << parser.fmtString() << std::endl;
     std::cout << parser.loadAudio().byteSize() << std::endl;
