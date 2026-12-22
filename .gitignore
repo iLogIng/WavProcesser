@@ -1,7 +1,5 @@
 build/
-local/
 .cache/
 compile_commands.json
 main
 /output.wav
-/output/
