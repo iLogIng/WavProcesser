@@ -5,10 +5,10 @@
 #include <array>
 #include <cstdint>
 
-// WAV 采样格式判定，独立于 WavParser，便于复用与测试。
 namespace wav::format
 {
 
+// WAV 采样格式判定，独立于 WavParser，便于复用与测试。
 inline bool isSupportedCompression(uint16_t compressionCode) {
     return compressionCode == 1        // WAVE_FORMAT_PCM
         || compressionCode == 3        // WAVE_FORMAT_IEEE_FLOAT
