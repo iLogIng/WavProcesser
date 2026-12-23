@@ -14,8 +14,8 @@ int main(int argc, char* argv[])
     }
 
     fs::path path(argv[1]);
-    FileStream stream(path, OpenMode::Read);
-    WavParser parser(stream);
+    wav::FileStream stream(path, wav::OpenMode::Read);
+    wav::WavParser parser(stream);
     parser.parse();
     std::cout << path.filename() << std::endl;
     std::cout << parser.fmtString() << std::endl;

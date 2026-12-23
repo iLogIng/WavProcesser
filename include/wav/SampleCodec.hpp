@@ -8,6 +8,9 @@
 #include <cstdint>
 #include <cstring>
 
+namespace wav
+{
+
 // 采样格式编解码：在归一化浮点 [-1, 1] 与各 PCM/浮点格式的原始字节之间转换。
 // 统一使用小端序，整数格式四舍五入并做满幅裁剪。
 namespace sample_codec {
@@ -116,3 +119,5 @@ inline double decode(SampleType type, const uint8_t* in) {
 }
 
 } // namespace sample_codec
+
+} // namespace wav

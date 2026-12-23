@@ -8,6 +8,9 @@
 #include <utility>
 #include <vector>
 
+namespace wav
+{
+
 // 内存流：读游标 readPos 与写游标 writePos 完全独立。
 // 写入按 writePos 随机写（必要时扩容），因此支持 seekp 后回填（back-patch）。
 class MemoryStream
@@ -57,7 +60,7 @@ public:
         return n;
     }
 
-// 访问底层字节（只读），用于读取/落盘
+// 只读访问底层字节
     const std::vector<uint8_t>& bytes() const { return data; }
 
 private:
@@ -76,3 +79,5 @@ private:
     uint64_t readPos  = 0;
     uint64_t writePos = 0;
 };
+    
+} // namespace wav

@@ -5,6 +5,9 @@
 
 #include "wav/Fourcc.hpp"
 
+namespace wav
+{
+
 /**
  * WAV:
  *
@@ -80,4 +83,4 @@ struct FmtInfoBlockEx {
 #pragma pack(pop)
 static_assert(sizeof(FmtInfoBlockEx) == 40);
 
-
+} // namespace wav

@@ -6,7 +6,8 @@
 #include <cstdint>
 
 // WAV 采样格式判定，独立于 WavParser，便于复用与测试。
-namespace wav_format {
+namespace wav::format
+{
 
 inline bool isSupportedCompression(uint16_t compressionCode) {
     return compressionCode == 1        // WAVE_FORMAT_PCM
@@ -44,4 +45,4 @@ inline SampleType sampleTypeOf(uint16_t compressionCode,
     }
 }
 
-} // namespace wav_format
+} // namespace wav::format

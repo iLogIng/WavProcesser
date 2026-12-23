@@ -7,6 +7,9 @@
 #include <ios>
 #include <stdexcept>
 
+namespace wav
+{
+
 namespace fs = std::filesystem;
 
 enum class OpenMode
@@ -102,3 +105,5 @@ private:
     mutable std::fstream stream;
     uint64_t sz = 0;
 };
+    
+} // namespace wav

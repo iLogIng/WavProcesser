@@ -4,6 +4,9 @@
 #include <cstdint>
 #include <vector>
 
+namespace wav
+{
+
 enum class SampleType : uint8_t
 {
     U8, S16, S24, S32, F32, F64,
@@ -88,3 +91,4 @@ private:
     std::vector<uint8_t> bytes;
 };
 
+} // namespace wav

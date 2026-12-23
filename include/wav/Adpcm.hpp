@@ -5,7 +5,7 @@
 #include <array>
 #include <cmath>
 
-namespace ima
+namespace wav::ima
 {
 
 // ima 编码格式
@@ -162,6 +162,4 @@ int16_t ADPCM_Decode(uint8_t code, int16_t preIndex, int32_t preSample, int16_t&
     return curSample;
 }
 
-} // namespace ima
-
-
+} // namespace wav::ima

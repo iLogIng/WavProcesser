@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+using namespace wav;
+
 static int g_failures = 0;
 
 static void check(bool cond, const char* msg) {

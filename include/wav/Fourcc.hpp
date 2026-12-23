@@ -3,6 +3,9 @@
 #include <string>
 #include <array>
 
+namespace wav
+{
+
 /**
  * RIFF
  * Chunk
@@ -36,4 +39,4 @@ inline constexpr FourCC kFact = make_fourcc("fact");
 
 } // namespace ChunkID
 
-
+} // namespace wav

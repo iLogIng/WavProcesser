@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+using namespace wav;
+
 namespace fs = std::filesystem;
 
 static int g_failures = 0;

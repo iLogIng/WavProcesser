@@ -10,6 +10,9 @@
 #include <cstdint>
 #include <vector>
 
+namespace wav
+{
+
 class WavWriter {
 public:
     explicit WavWriter(ByteWriter& writer) : stream(writer) {}
@@ -89,3 +92,5 @@ public:
 private:
     ByteWriter& stream;
 };
+    
+} // namespace wav

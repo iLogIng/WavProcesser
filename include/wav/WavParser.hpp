@@ -15,6 +15,9 @@
 #include <stdexcept>
 #include <vector>
 
+namespace wav
+{
+
 class WavParser
 {
 private:
@@ -105,8 +108,8 @@ public:
     WavParser(const WavParser&) = delete;
     WavParser& operator =(const WavParser&) = delete;
 
-    WavParser(WavParser&&) = default;
-    WavParser& operator =(WavParser&&) = default;
+    // WavParser(WavParser&&) = default;
+    // WavParser& operator =(WavParser&&) = default;
 
     WavParser(ByteReader& reader)
         : stream(reader)
@@ -148,7 +151,7 @@ private:
     WavFile file;
 };
 
-AudioDataBuffer
+inline AudioDataBuffer
 WavParser::loadAudio() {
     if (file.chunkEntities().empty())
         throw std::runtime_error("WavParser::loadAudio: parse() has not been called");
@@ -188,11 +191,11 @@ WavParser::loadAudio() {
         return out;
     }
 
-    if (!wav_format::isSupportedCompression(fmt.compressionCode))
+    if (!format::isSupportedCompression(fmt.compressionCode))
         throw std::runtime_error("unsupported WAV compression code");
 
     const SampleType st =
-        wav_format::sampleTypeOf(fmt.compressionCode, fmt.bitsPerSample,
+        format::sampleTypeOf(fmt.compressionCode, fmt.bitsPerSample,
                                  file.exfmt().subFormatGUID);
     if (st == SampleType::Unknown)
         throw std::runtime_error("unsupported WAV bit depth");
@@ -213,7 +216,7 @@ WavParser::loadAudio() {
     return buffer;
 }
 
-std::string
+inline std::string
 WavParser::fmtString() {
     const WavFormat& format = file.wavFormat();
     const RiffHeader& riff = file.RIFF();
@@ -262,3 +265,4 @@ if (c.payload >= 40) stream
     return stream.str();
 }
 
+} // namespace wav

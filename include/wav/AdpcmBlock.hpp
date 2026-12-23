@@ -19,7 +19,7 @@
 //   blockAlign - 4N = 252N 字节 = 504N 个 nibble，摊到 N 声道 -> 每声道 504 个，
 //   加块头首样 = 505。
 // 状态延续：predictor 每块由块头 sample0 重置；index 随块头延续。
-namespace ima {
+namespace wav::ima {
 
 inline constexpr uint16_t kSamplesPerBlock = 505;
 
@@ -166,4 +166,4 @@ inline std::vector<int16_t> decode(const std::vector<uint8_t>& data, uint16_t ch
     return decode(data.data(), data.size(), channels, frames);
 }
 
-} // namespace ima
+} // namespace wav::ima

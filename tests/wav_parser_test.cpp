@@ -19,6 +19,8 @@
 #define WAV_TEST_DATA_DIR ""
 #endif
 
+using namespace wav;
+
 static int g_failures = 0;
 
 static void check(bool cond, const char* msg) {
@@ -90,7 +92,7 @@ static const ChunkEntity* findChunk(const WavFile& file, FourCC id) {
 // ---------- tests ----------
 
 static void testFormatHelpers() {
-    using namespace wav_format;
+    using namespace wav::format;
     const std::array<uint8_t, 16> guidFloat{0x03,0,0,0, 0,0,0x10,0, 0x80,0,0,0xAA,0,0x38,0x9B,0x71};
     const std::array<uint8_t, 16> guidPcm  {0x01,0,0,0, 0,0,0x10,0, 0x80,0,0,0xAA,0,0x38,0x9B,0x71};
 

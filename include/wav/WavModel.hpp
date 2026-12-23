@@ -6,6 +6,9 @@
 #include "wav/Fourcc.hpp"
 #include "wav/WavLayout.hpp"
 
+namespace wav
+{
+
 class WavFormat
 {
 private:
@@ -135,4 +138,4 @@ private:
     size_t                      sampleLengthValue = 0;
 }; // struct WavFile
 
-
+} // namespace wav

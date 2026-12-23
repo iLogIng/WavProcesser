@@ -5,6 +5,9 @@
 #include <ios>
 #include <stdexcept>
 
+namespace wav
+{
+
 // 读游标接口：seekg/tellg 只作用于读位置，与写位置互不影响
 class ByteReader {
 public:
@@ -75,3 +78,5 @@ inline void ByteWriter::write_u8(uint8_t v) { write(&v, sizeof(v)); }
 inline void ByteWriter::write_u16(uint16_t v) { write(&v, sizeof(v)); }
 inline void ByteWriter::write_u32(uint32_t v) { write(&v, sizeof(v)); }
 inline void ByteWriter::write_fourcc(FourCC v) { write(&v, sizeof(v)); }
+    
+} // namespace wav
