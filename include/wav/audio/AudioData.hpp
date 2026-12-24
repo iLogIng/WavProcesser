@@ -17,6 +17,14 @@ enum class SampleType : uint8_t
     Unknown,
 };
 
+// 音频采样格式；不包含 WAV 容器字段，也不持有采样数据。
+struct AudioFormat
+{
+    SampleType sampleType = SampleType::S16;
+    uint16_t channels = 1;
+    uint32_t sampleRate = 44'100;
+};
+
 // data chunk 音频数据
 class AudioDataBuffer
 {
@@ -26,11 +34,13 @@ public:
     AudioDataBuffer(AudioDataBuffer&&) = default;
     AudioDataBuffer& operator =(AudioDataBuffer&&) = default;
 
-    AudioDataBuffer(SampleType st, uint16_t ch, uint32_t rate) {
-        type = st;
-        channels_ = ch;
-        sampleRate_ = rate;
-        switch (st) {
+    AudioDataBuffer(SampleType st, uint16_t ch, uint32_t rate)
+        : AudioDataBuffer(AudioFormat{st, ch, rate}) {}
+
+    explicit AudioDataBuffer(const AudioFormat& fmt)
+        : format_(fmt)
+    {
+        switch (fmt.sampleType) {
             case SampleType::U8:
                 bitsPerSample = 8; break;
             case SampleType::S16:
@@ -113,14 +123,15 @@ public:
         bytes.reserve(n);
     }
 
-    SampleType sampleType() const { return type; }
-    uint16_t   channels() const { return channels_; }
-    uint32_t   sampleRate() const { return sampleRate_; }
+    const AudioFormat& format() const { return format_; }
+    SampleType sampleType() const { return format_.sampleType; }
+    uint16_t   channels() const { return format_.channels; }
+    uint32_t   sampleRate() const { return format_.sampleRate; }
 
     const unsigned char *data() const { return bytes.data(); }
 
     std::size_t bytesPerSample() const { return bitsPerSample / 8; }
-    std::size_t frameSize() const { return channels_ * bytesPerSample(); }
+    std::size_t frameSize() const { return format_.channels * bytesPerSample(); }
     std::size_t frames() const {
         const std::size_t fsize = frameSize();
         return fsize ? bytes.size() / fsize : 0;
@@ -129,23 +140,21 @@ public:
     std::size_t byteSize() const { return bytes.size(); }
 
     double duration() const {
-        if (sampleRate_ == 0 || frameSize() == 0) return 0.0;
-        return static_cast<double>(frames()) / sampleRate_;
+        if (format_.sampleRate == 0 || frameSize() == 0) return 0.0;
+        return static_cast<double>(frames()) / format_.sampleRate;
     }
 
     void clear() { bytes.clear(); }
 
 private:
     void requireType(SampleType expected) const {
-        if (type != expected) {
+        if (format_.sampleType != expected) {
             throw std::invalid_argument("AudioDataBuffer: sample type mismatch");
         }
     }
 
-    SampleType  type;
-    uint16_t    bitsPerSample;
-    uint16_t    channels_;
-    uint32_t    sampleRate_;
+    AudioFormat format_;
+    uint16_t bitsPerSample;
     std::vector<uint8_t> bytes;
 };
 

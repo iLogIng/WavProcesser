@@ -41,6 +41,10 @@ if(PROJECT_IS_TOP_LEVEL)
     target_link_libraries(endian_test PRIVATE wavcore)
     add_test(NAME endian COMMAND endian_test)
 
+    add_executable(tone_test tests/tone_test.cpp)
+    target_link_libraries(tone_test PRIVATE wavcore)
+    add_test(NAME tone COMMAND tone_test)
+
     add_executable(roundtrip_test tests/roundtrip_test.cpp)
     target_link_libraries(roundtrip_test PRIVATE wavcore)
     add_test(NAME roundtrip COMMAND roundtrip_test)

@@ -23,6 +23,7 @@ ctest --test-dir build --output-on-failure
 - `WavParser`：解析 RIFF/WAVE、`fmt`/`fact`/`data` 等块，读取格式信息并通过 `loadAudio()` 加载音频数据。
 - `WavWriter`：从 `AudioDataBuffer` 派生格式并顺序写出 WAV（PCM / IEEE float），也支持写出 IMA ADPCM。
   文件头与各 chunk 大小在写入前一次算好，不依赖 `seekp` 回填；需要显式指定格式时仍可传入 `WavFile`，但会校验它与缓冲区一致。
+- `signal::Tone` / `makeToneSequence`：根据频率、幅度、相位和 `AudioFormat` 生成单频正弦 PCM 测试序列。
 - 采样格式：PCM `U8/S16/S24/S32`、IEEE 浮点 `F32/F64`，以及读取 `WAVE_FORMAT_EXTENSIBLE` 和 IMA ADPCM。
 - 其他：`AudioDataBuffer`、采样编解码、`FileStream`/`MemoryStream`、`ByteReader` 和顺序 `ByteWriter`；
   `SeekableByteWriter` 作为可定位写的可选扩展，供随机读写场景使用。
