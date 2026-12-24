@@ -1,6 +1,6 @@
 #pragma once
 
-#include "wav/ByteIO.hpp"
+#include "wav/io/ByteIO.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -15,7 +15,7 @@ namespace wav
 // 写入按 writePos 随机写（必要时扩容），因此支持 seekp 后回填（back-patch）。
 class MemoryStream
     : public ByteReader
-    , public ByteWriter
+    , public SeekableByteWriter
 {
 public:
     MemoryStream() = default;

@@ -1,8 +1,8 @@
-#include "wav/AdpcmBlock.hpp"
-#include "wav/AudioData.hpp"
-#include "wav/MemoryStream.hpp"
-#include "wav/WavParser.hpp"
-#include "wav/WavWriter.hpp"
+#include "wav/codec/AdpcmBlock.hpp"
+#include "wav/audio/AudioData.hpp"
+#include "wav/io/MemoryStream.hpp"
+#include "wav/container/WavParser.hpp"
+#include "wav/container/WavWriter.hpp"
 
 #include <cmath>
 #include <cstdint>

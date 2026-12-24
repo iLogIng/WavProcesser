@@ -3,8 +3,8 @@
 #include <utility>
 #include <vector>
 
-#include "wav/Fourcc.hpp"
-#include "wav/WavLayout.hpp"
+#include "wav/core/Fourcc.hpp"
+#include "wav/core/WavLayout.hpp"
 
 namespace wav
 {
@@ -99,8 +99,10 @@ public:
     size_t sampleLength() const { return sampleLengthValue; }   // fact: 每声道样本数
 
     // 返回要写出的 fmt 块字节数
-    uint16_t fmt_size() const {
-        if (!extraFmtBytes.empty()) return static_cast<uint16_t>(sizeof(FmtInfoBlock) + extraFmtBytes.size());
+    size_t fmt_size() const {
+        if (!extraFmtBytes.empty()) {
+            return sizeof(FmtInfoBlock) + extraFmtBytes.size();
+        }
         uint16_t exsize = 0;
         if (format.isExtensible()) {
             exsize += exfmt().cbsize == 0 ? 0 : 2;

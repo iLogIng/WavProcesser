@@ -1,6 +1,6 @@
 #pragma once
 
-#include "wav/ByteIO.hpp"
+#include "wav/io/ByteIO.hpp"
 
 #include <fstream>
 #include <filesystem>
@@ -18,12 +18,12 @@ enum class OpenMode
     Write = std::ios::out | std::ios::binary
 };
 
-// 文件流：读、写游标各自独立。
+// 文件流：读、写游标各自独立，支持顺序写和可定位写。
 // Read 模式只使用读游标（seekg/tellg/read/skip），
-// Write 模式只使用写游标（seekp/tellp/write），两者不会互相干扰。
+// Write 模式使用写游标（write/seekp/tellp），两者不会互相干扰。
 class FileStream
     : public ByteReader
-    , public ByteWriter
+    , public SeekableByteWriter
 {
 public:
     FileStream(const fs::path& path, OpenMode m)

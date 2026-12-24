@@ -1,8 +1,10 @@
-#include "wav/SampleCodec.hpp"
+#include "wav/audio/SampleCodec.hpp"
 
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <exception>
+#include <initializer_list>
 #include <vector>
 
 using namespace wav;
@@ -14,6 +16,26 @@ static void check(bool cond, const char* msg) {
         std::printf("FAIL: %s\n", msg);
         ++g_failures;
     }
+}
+
+static bool hasBytes(const AudioDataBuffer& buffer,
+                     std::initializer_list<uint8_t> expected) {
+    if (buffer.byteSize() != expected.size()) return false;
+    std::size_t i = 0;
+    for (uint8_t value : expected) {
+        if (buffer.data()[i++] != value) return false;
+    }
+    return true;
+}
+
+template<typename Fn>
+static bool throws(Fn&& fn) {
+    try {
+        fn();
+    } catch (const std::exception&) {
+        return true;
+    }
+    return false;
 }
 
 int main() {
@@ -104,6 +126,58 @@ int main() {
         check(buf.frames() == 2, "append");
         check(buf.byteSize() == 8, "append byte size");
         check(std::fabs(buf.duration() - 2.0 / 8000.0) < 1e-12, "buffer duration");
+    }
+
+    // AudioDataBuffer 类型相关写入：所有多字节类型统一小端序
+    {
+        AudioDataBuffer u8(SampleType::U8, 1, 8000);
+        u8.push_u8(0xAB);
+        check(hasBytes(u8, {0xAB}), "push_u8");
+
+        AudioDataBuffer s16(SampleType::S16, 1, 8000);
+        s16.push_s16(static_cast<int16_t>(-2));
+        check(hasBytes(s16, {0xFE, 0xFF}), "push_s16 little-endian");
+
+        AudioDataBuffer s24(SampleType::S24, 1, 8000);
+        s24.push_s24(0x123456);
+        s24.push_s24(-2);
+        check(hasBytes(s24, {0x56, 0x34, 0x12, 0xFE, 0xFF, 0xFF}),
+              "push_s24 little-endian");
+
+        AudioDataBuffer s32(SampleType::S32, 1, 8000);
+        s32.push_s32(-2);
+        check(hasBytes(s32, {0xFE, 0xFF, 0xFF, 0xFF}), "push_s32 little-endian");
+
+        AudioDataBuffer f32(SampleType::F32, 1, 8000);
+        f32.push_f32(1.0f);
+        check(hasBytes(f32, {0x00, 0x00, 0x80, 0x3F}), "push_f32 little-endian");
+
+        AudioDataBuffer f64(SampleType::F64, 1, 8000);
+        f64.push_f64(1.0);
+        check(hasBytes(f64, {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x3F}),
+              "push_f64 little-endian");
+    }
+
+    // 类型不匹配与 S24 取值范围检查
+    {
+        AudioDataBuffer mismatch(SampleType::S16, 1, 8000);
+        check(throws([&] { mismatch.push_u8(0); }), "push_u8 type check");
+        check(throws([&] { mismatch.push_s24(0); }), "push_s24 type check");
+        check(throws([&] { mismatch.push_f32(0.0f); }), "push_f32 type check");
+        check(mismatch.byteSize() == 0, "type mismatch appends nothing");
+
+        AudioDataBuffer s24(SampleType::S24, 1, 8000);
+        check(throws([&] { s24.push_s24(0x00800000); }), "push_s24 rejects high overflow");
+        check(throws([&] { s24.push_s24(-0x00800001); }), "push_s24 rejects low overflow");
+        check(s24.byteSize() == 0, "push_s24 overflow appends nothing");
+    }
+
+    // 多声道缓冲区按采样交错追加
+    {
+        AudioDataBuffer stereo(SampleType::S16, 2, 48000);
+        stereo.push_s16(1);
+        stereo.push_s16(-1);
+        check(stereo.frames() == 1 && stereo.byteSize() == 4, "typed interleaved frame");
     }
 
     if (g_failures == 0) {

@@ -21,16 +21,23 @@ ctest --test-dir build --output-on-failure
 代码接口位于 `include/wav/`：
 
 - `WavParser`：解析 RIFF/WAVE、`fmt`/`fact`/`data` 等块，读取格式信息并通过 `loadAudio()` 加载音频数据。
-- `WavWriter`：将 `WavFile` 与 `AudioDataBuffer` 写出为 WAV，也支持写出 IMA ADPCM。
+- `WavWriter`：从 `AudioDataBuffer` 派生格式并顺序写出 WAV（PCM / IEEE float），也支持写出 IMA ADPCM。
+  文件头与各 chunk 大小在写入前一次算好，不依赖 `seekp` 回填；需要显式指定格式时仍可传入 `WavFile`，但会校验它与缓冲区一致。
 - 采样格式：PCM `U8/S16/S24/S32`、IEEE 浮点 `F32/F64`，以及读取 `WAVE_FORMAT_EXTENSIBLE` 和 IMA ADPCM。
-- 其他：`AudioDataBuffer`、采样编解码、`FileStream`/`MemoryStream`、`ByteReader`/`ByteWriter`。
+- 其他：`AudioDataBuffer`、采样编解码、`FileStream`/`MemoryStream`、`ByteReader` 和顺序 `ByteWriter`；
+  `SeekableByteWriter` 作为可定位写的可选扩展，供随机读写场景使用。
 
 已知限制：可以读取 `Extensible` 格式，但暂不支持写出该扩展块。
 
 ## 目录结构
 
 ```
-include/wav/    WAV 读写核心库
+include/wav/
+  core/         FourCC、RIFF/WAV 布局、小端字节序工具等基础定义
+  audio/        音频采样缓冲区、采样格式与采样编解码
+  codec/        ADPCM 编解码
+  io/           字节读写接口与文件/内存流
+  container/    WAV 文件模型、解析与写出
 src/main.cpp    命令行入口（读取 WAV 信息）
 tests/          测试；tests/data/ 为解析测试用的样例 WAV
 ```

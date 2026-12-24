@@ -1,12 +1,12 @@
 #pragma once
 
-#include "wav/ByteIO.hpp"
-#include "wav/Fourcc.hpp"
-#include "wav/WavLayout.hpp"
-#include "wav/WavModel.hpp"
-#include "wav/AudioData.hpp"
-#include "wav/SampleFormat.hpp"
-#include "wav/AdpcmBlock.hpp"
+#include "wav/io/ByteIO.hpp"
+#include "wav/core/Fourcc.hpp"
+#include "wav/core/WavLayout.hpp"
+#include "wav/container/WavModel.hpp"
+#include "wav/audio/AudioData.hpp"
+#include "wav/audio/SampleFormat.hpp"
+#include "wav/codec/AdpcmBlock.hpp"
 
 #include <array>
 #include <cstring>
@@ -17,6 +17,9 @@
 
 namespace wav
 {
+
+// NOTE: 当前解析路径直接读取 packed 头结构体，仍依赖小端宿主；
+// WAV 头字段的字节序迁移到 core/Endian.hpp 暂时延后。
 
 class WavParser
 {

@@ -1,8 +1,8 @@
 #include <iostream>
 #include <filesystem>
 
-#include "wav/FileStream.hpp"
-#include "wav/WavParser.hpp"
+#include "wav/io/FileStream.hpp"
+#include "wav/container/WavParser.hpp"
 
 namespace fs = std::filesystem;
 

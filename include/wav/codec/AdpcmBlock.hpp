@@ -1,6 +1,6 @@
 #pragma once
 
-#include "wav/Adpcm.hpp"
+#include "wav/codec/Adpcm.hpp"
 
 #include <algorithm>
 #include <cstddef>

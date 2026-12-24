@@ -1,7 +1,11 @@
 #pragma once
 
+#include "wav/core/Endian.hpp"
+
+#include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 #include <vector>
 
 namespace wav
@@ -44,8 +48,56 @@ public:
         }
     }
 
+    // 原始字节写：调用方自行保证内容已经是目标采样格式和字节序
     void push_byte(uint8_t v) {
         bytes.push_back(v);
+    }
+
+    // 类型相关写入：按当前 SampleType 校验，并按 WAV 的小端序编码。
+    // 这些函数写入的是原始采样值，不是归一化值。
+    void push_u8(std::uint8_t v) {
+        requireType(SampleType::U8);
+        bytes.push_back(v);
+    }
+
+    void push_s16(std::int16_t v) {
+        requireType(SampleType::S16);
+        std::uint8_t encoded[2];
+        endian::store_le16(encoded, static_cast<std::uint16_t>(v));
+        append(encoded, sizeof(encoded));
+    }
+
+    void push_s24(std::int32_t v) {
+        requireType(SampleType::S24);
+        constexpr std::int32_t minValue = -(std::int32_t{1} << 23);
+        constexpr std::int32_t maxValue = (std::int32_t{1} << 23) - 1;
+        if (v < minValue || v > maxValue) {
+            throw std::out_of_range("AudioDataBuffer: S24 sample out of range");
+        }
+        std::uint8_t encoded[3];
+        endian::store_le24(encoded, static_cast<std::uint32_t>(v));
+        append(encoded, sizeof(encoded));
+    }
+
+    void push_s32(std::int32_t v) {
+        requireType(SampleType::S32);
+        std::uint8_t encoded[4];
+        endian::store_le32(encoded, static_cast<std::uint32_t>(v));
+        append(encoded, sizeof(encoded));
+    }
+
+    void push_f32(float v) {
+        requireType(SampleType::F32);
+        std::uint8_t encoded[4];
+        endian::store_le32(encoded, std::bit_cast<std::uint32_t>(v));
+        append(encoded, sizeof(encoded));
+    }
+
+    void push_f64(double v) {
+        requireType(SampleType::F64);
+        std::uint8_t encoded[8];
+        endian::store_le64(encoded, std::bit_cast<std::uint64_t>(v));
+        append(encoded, sizeof(encoded));
     }
 
     // 追加一帧（frameSize() 字节），逐通道内容已由调用方编码
@@ -84,6 +136,12 @@ public:
     void clear() { bytes.clear(); }
 
 private:
+    void requireType(SampleType expected) const {
+        if (type != expected) {
+            throw std::invalid_argument("AudioDataBuffer: sample type mismatch");
+        }
+    }
+
     SampleType  type;
     uint16_t    bitsPerSample;
     uint16_t    channels_;

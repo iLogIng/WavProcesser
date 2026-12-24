@@ -37,6 +37,10 @@ if(PROJECT_IS_TOP_LEVEL)
     target_link_libraries(codec_test PRIVATE wavcore)
     add_test(NAME codec COMMAND codec_test)
 
+    add_executable(endian_test tests/endian_test.cpp)
+    target_link_libraries(endian_test PRIVATE wavcore)
+    add_test(NAME endian COMMAND endian_test)
+
     add_executable(roundtrip_test tests/roundtrip_test.cpp)
     target_link_libraries(roundtrip_test PRIVATE wavcore)
     add_test(NAME roundtrip COMMAND roundtrip_test)
@@ -48,6 +52,10 @@ if(PROJECT_IS_TOP_LEVEL)
     add_executable(file_io_test tests/file_io_test.cpp)
     target_link_libraries(file_io_test PRIVATE wavcore)
     add_test(NAME file_io COMMAND file_io_test)
+
+    add_executable(writer_test tests/writer_test.cpp)
+    target_link_libraries(writer_test PRIVATE wavcore)
+    add_test(NAME writer COMMAND writer_test)
 
     add_executable(wav_parser_test tests/wav_parser_test.cpp)
     target_link_libraries(wav_parser_test PRIVATE wavcore)

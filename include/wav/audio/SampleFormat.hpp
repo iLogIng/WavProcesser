@@ -1,6 +1,6 @@
 #pragma once
 
-#include "wav/AudioData.hpp"
+#include "wav/audio/AudioData.hpp"
 
 #include <array>
 #include <cstdint>

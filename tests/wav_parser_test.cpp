@@ -1,8 +1,8 @@
-#include "wav/FileStream.hpp"
-#include "wav/MemoryStream.hpp"
-#include "wav/SampleCodec.hpp"
-#include "wav/SampleFormat.hpp"
-#include "wav/WavParser.hpp"
+#include "wav/io/FileStream.hpp"
+#include "wav/io/MemoryStream.hpp"
+#include "wav/audio/SampleCodec.hpp"
+#include "wav/audio/SampleFormat.hpp"
+#include "wav/container/WavParser.hpp"
 
 #include <array>
 #include <cmath>

@@ -1,8 +1,8 @@
-#include "wav/FileStream.hpp"
-#include "wav/WavLayout.hpp"
-#include "wav/WavModel.hpp"
-#include "wav/WavParser.hpp"
-#include "wav/WavWriter.hpp"
+#include "wav/io/FileStream.hpp"
+#include "wav/core/WavLayout.hpp"
+#include "wav/container/WavModel.hpp"
+#include "wav/container/WavParser.hpp"
+#include "wav/container/WavWriter.hpp"
 
 #include <cstdint>
 #include <cstdio>

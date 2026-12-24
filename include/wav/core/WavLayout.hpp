@@ -3,10 +3,13 @@
 #include <array>
 #include <cstdint>
 
-#include "wav/Fourcc.hpp"
+#include "wav/core/Fourcc.hpp"
 
 namespace wav
 {
+
+// NOTE: 这些 packed 结构体目前直接按宿主内存布局读写 WAV 头，
+// 仍依赖小端宿主；头字段迁移到 core/Endian.hpp 暂时延后。
 
 /**
  * WAV:

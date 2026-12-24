@@ -1,9 +1,9 @@
-#include "wav/AudioData.hpp"
-#include "wav/MemoryStream.hpp"
-#include "wav/WavLayout.hpp"
-#include "wav/WavModel.hpp"
-#include "wav/WavParser.hpp"
-#include "wav/WavWriter.hpp"
+#include "wav/audio/AudioData.hpp"
+#include "wav/io/MemoryStream.hpp"
+#include "wav/core/WavLayout.hpp"
+#include "wav/container/WavModel.hpp"
+#include "wav/container/WavParser.hpp"
+#include "wav/container/WavWriter.hpp"
 
 #include <cstdint>
 #include <cstdio>
